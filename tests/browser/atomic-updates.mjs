@@ -17,6 +17,7 @@ const server = await createServer({
     },
   }],
   define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
+  cacheDir: "node_modules/.vite-test-atomic-updates",
   server: { host: "127.0.0.1", port: 0 },
 })
 const ids = ["11111111", "22222222", "33333333"]

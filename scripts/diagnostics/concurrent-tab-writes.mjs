@@ -29,6 +29,7 @@ const report = { head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, e
 
 async function run(instrumented) {
   const server = await createServer({ root,
+    cacheDir: 'node_modules/.vite-diagnostic-tab-writes',
     plugins: instrumented ? [{ name: 'read-write-overlap-probe', enforce: 'pre', transform(code, id) {
       if (!id.endsWith('/src/models.ts')) return
       const marker = 'export const updateDibIt = (update: (current: DibIt) => DibIt, expectedPlanId?: string, editSemester?: string) => {\n  const workspace = getWorkspace()'

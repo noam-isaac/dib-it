@@ -28,6 +28,7 @@ const server = await createServer({
     },
   }] : [],
   define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
+  cacheDir: `node_modules/.vite-test-atomic-stress-${engine}`,
   server: { host: "127.0.0.1", port: 0 },
 })
 const read = page => page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")))

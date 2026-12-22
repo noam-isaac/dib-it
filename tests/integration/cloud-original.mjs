@@ -67,6 +67,7 @@ test(
       StorageEvent: { configurable: true, value: StorageChange },
     })
     const server = await createServer({
+      cacheDir: "node_modules/.vite-test-integration-cloud-original",
       server: { middlewareMode: true, hmr: false },
       plugins: [
         {
