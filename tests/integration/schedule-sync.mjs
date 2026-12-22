@@ -15,7 +15,10 @@ const until = async check => {
 }
 
 test("real Firestore clients sync, reconnect, and preserve competing edits", { timeout: 60000 }, async () => {
-  const server = await createServer({ server: { middlewareMode: true, hmr: false } })
+  const server = await createServer({
+    cacheDir: "node_modules/.vite-test-integration-schedule-sync",
+    server: { middlewareMode: true, hmr: false },
+  })
   const environment = await initializeTestEnvironment({
     projectId: "demo-dibit",
     firestore: { host: "127.0.0.1", port: 8086, rules: await readFile(new URL("../../firestore.rules", import.meta.url), "utf8") },

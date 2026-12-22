@@ -25,6 +25,7 @@ const report = {
   trials: 200, losses: [], trialsCompleted: 0,
 }
 const server = await createServer({ root,
+  cacheDir: 'node_modules/.vite-diagnostic-tab-lock',
   plugins: [{ name: 'whole-update-weblock-counterfactual', enforce: 'pre', transform(code, id) {
     if (!id.endsWith('/src/models.ts')) return
     const start = code.indexOf('export const updateDibIt = ')
