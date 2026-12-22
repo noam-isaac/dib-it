@@ -106,19 +106,6 @@ const groupChoices = (groups: { type: string; option: GroupOption }[]): GroupCho
 const groupType = (group: CatalogGroup) =>
   (group.status === "ready" ? group.data : group.records[0])?.lessons?.[0]?.type ?? ""
 
-/**
- * The source does not say which lesson types are required. Some courses list a seminar or personal
- * guidance at the very hour of their lecture, so only what is surely required can prove a clash:
- * no personal guidance, and either the lecture or the seminar.
- */
-const surelyRequired = (choices: GroupChoice[]): GroupChoice[] => {
-  if (choices.length < 2) return choices
-  const either = choices.filter(({ type }) => ["שיעור", "סמינר"].includes(type))
-  const rest = choices.filter(choice => choice.type !== "הדרכה אישית" && !either.includes(choice))
-  return [...either.length < 2 ? either
-    : [{ type: either.map(({ type }) => type).join(" / "), options: either.flatMap(({ options }) => options) }], ...rest]
-}
-
 /** Whether one group can be picked from every choice without any overlap. The tightest choice goes first. */
 const canCombine = (choices: GroupChoice[]): boolean => {
   if (!choices.length) return true
@@ -129,6 +116,20 @@ const canCombine = (choices: GroupChoice[]): boolean => {
     choice.options.every(other => !anyOverlap(option.slots, other.slots))))) return canCombine(rest)
   return tightest.options.some(option => canCombine(rest
     .map(choice => ({ ...choice, options: choice.options.filter(other => !anyOverlap(option.slots, other.slots)) }))))
+}
+
+/**
+ * The source does not say which lesson types are required. Some courses list a seminar or personal
+ * guidance at the very hour of their lecture, so only what is surely required can prove a clash:
+ * no personal guidance, either the lecture or the seminar, and no types that always overlap one another.
+ */
+const surelyRequired = (choices: GroupChoice[]): GroupChoice[] => {
+  if (choices.length < 2) return choices
+  const either = choices.filter(({ type }) => ["שיעור", "סמינר"].includes(type))
+  const rest = choices.filter(choice => choice.type !== "הדרכה אישית" && !either.includes(choice))
+  const required = [...either.length < 2 ? either
+    : [{ type: either.map(({ type }) => type).join(" / "), options: either.flatMap(({ options }) => options) }], ...rest]
+  return required.filter(choice => required.every(other => other === choice || canCombine([choice, other])))
 }
 
 const missingHours = (scheduled: ScheduledCourse[]) => scheduled.filter(({ choices }) => !choices.length

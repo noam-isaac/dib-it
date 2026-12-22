@@ -112,6 +112,15 @@ describe("lesson fit", () => {
     expect([...partialFall.unverified, ...partialSpring.unverified]).toEqual([])
     expect(jointSchedule(partialFall, partialSpring).unverified).toEqual(["both"])
   })
+  test("types that always overlap one another do not hide a blocked lecture", () => {
+    const courses = { partly: [group("01", "שיעור", at("א", "10:00-12:00")), group("02", "תרגיל", at("ב", "10:00-12:00")), group("03", "מעבדה", at("ב", "11:00-13:00"))],
+      lecture: [group("01", "שיעור", at("א", "11:00-13:00"))], exercise: [group("01", "שיעור", at("ב", "10:00-12:00"))] }
+    const fit = (id: string, scheduled: string) => lessonFit(course(id), planOf(courses, [scheduled]))
+    expect(fit("lecture", "partly")).toMatchObject({ status: "clash", types: ["שיעור"], blockers: [{ courseId: "partly" }] })
+    expect(fit("partly", "lecture")).toMatchObject({ status: "clash", types: ["שיעור"], blockers: [{ courseId: "lecture" }] })
+    expect(fit("exercise", "partly")).toEqual({ status: "fits" })
+    expect(fit("partly", "exercise")).toEqual({ status: "unknown", reason: "types" })
+  })
   test("a clash in one semester does not hide what the other semester rules out", () => {
     const either = [group("01", "שיעור", at("א", "10:00-12:00")), group("02", "שיעור", at("ב", "10:00-12:00"))]
     const fixed = [group("01", "שיעור", at("ד", "10:00-12:00"))]
