@@ -193,11 +193,15 @@ export const lessonFit = ({ id, annual }: PlanCandidate, current: PlanSemester, 
   if (!choices.length) return { status: "unknown", reason: "hours" }
 
   // A scheduled course that cannot be attended even alone says nothing about this one.
-  const scheduled = (joint && (annual.length || joint.linked) ? joint.scheduled : current.scheduled)
-    .filter(course => course.id !== id && canCombine(course.choices))
-  const everything = scheduled.flatMap(course => course.choices)
-  // Courses that already clash with one another are each compared alone.
-  const together = canCombine(everything)
+  const usable = (courses: ScheduledCourse[]) => courses.filter(course => course.id !== id && canCombine(course.choices))
+  const combinable = (courses: ScheduledCourse[]) => canCombine(courses.flatMap(course => course.choices))
+  const scheduled = usable(joint && (annual.length || joint.linked) ? joint.scheduled : current.scheduled)
+  // Courses that already clash with one another are each compared alone. A clash in one semester
+  // must not hide what the other semester's schedule rules out as a whole.
+  const compared = combinable(scheduled) ? [scheduled] : [
+    ...[current, ...annual.length && other ? [other] : []].map(plan => usable(plan.scheduled)).filter(combinable),
+    ...scheduled.map(course => [course]),
+  ]
   const blocking = (own: GroupChoice[]) => scheduled.filter(course => !canCombine([...own, ...course.choices]))
   // Courses with no published alternative already have a notice above the plan. When a known
   // alternative exists, a fit that depends on choosing an untimed group still needs a row warning.
@@ -205,8 +209,7 @@ export const lessonFit = ({ id, annual }: PlanCandidate, current: PlanSemester, 
   const known = (choice: GroupChoice) => choice.options.some(option => option.complete) ? verified(choice) : choice
   const fits = (own: GroupChoice[], checkHours = false) => {
     const options = (list: GroupChoice[]) => checkHours ? list.map(known) : list
-    return together ? canCombine([...own, ...options(everything)])
-      : canCombine(own) && scheduled.every(course => canCombine([...own, ...options(course.choices)]))
+    return compared.every(courses => canCombine([...own, ...options(courses.flatMap(course => course.choices))]))
   }
 
   if (fits(choices.map(verified), true)) return { status: "fits" }

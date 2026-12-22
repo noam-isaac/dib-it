@@ -112,6 +112,20 @@ describe("lesson fit", () => {
     expect([...partialFall.unverified, ...partialSpring.unverified]).toEqual([])
     expect(jointSchedule(partialFall, partialSpring).unverified).toEqual(["both"])
   })
+  test("a clash in one semester does not hide what the other semester rules out", () => {
+    const either = [group("01", "שיעור", at("א", "10:00-12:00")), group("02", "שיעור", at("ב", "10:00-12:00"))]
+    const fixed = [group("01", "שיעור", at("ד", "10:00-12:00"))]
+    const term = (semester: string, ids: string[]) => planSemester(semester, importSemesterCourses(semester, Object.fromEntries(
+      Object.entries({ both: [group("01", "שיעור", at("ה", "10:00-12:00"))], one: either, two: either, wanted: either, yearly: either, x: fixed, y: fixed })
+        .map(([id, groups]) => [id, { name: id, groups }]))), ids.map(id => ({ id })), id => id === "both" ? ["01"] : [])
+    const full = term("2027a", ["both", "one", "two"]), broken = term("2027b", ["both", "x", "y"])
+    const clash = { status: "clash", types: ["שיעור"], blockers: [] }
+    expect(lessonFit(course("wanted"), full, broken)).toEqual(clash)
+    expect(lessonFit(course("yearly", ["01", "02"]), full, broken)).toEqual(clash)
+    expect(lessonFit(course("yearly", ["01", "02"]), term("2027a", ["both", "x", "y"]),
+      term("2027b", ["both", "one", "two"]))).toEqual(clash)
+    expect(lessonFit(course("wanted"), broken, full)).toEqual({ status: "fits" })
+  })
   test("a course never clashes with its own copy in the schedule", () => {
     expect(lessonFit(course("busy"), autumn).status).toBe("fits")
   })
