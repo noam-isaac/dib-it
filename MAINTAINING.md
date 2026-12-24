@@ -6,7 +6,9 @@ Bun version and CI reads it. Install Bun normally on the machine and use `bunx`
 for standalone CLIs.
 See [Developing](README.md#developing) for commands and dependency-drift recovery.
 
-Semester dates and the default semester come from the shared `/data/info.json` feed.
+Semester dates come from the shared `/data/info.json` feed. The default semester is the
+one running today in Jerusalem, or the next one between semesters. After the last dated
+semester ends, it is the later of that semester and the feed's `currentSemester`.
 Course catalogs come from `data/courses-{semester}.json`; degree programs come from
 `data/plans-{year}.json`. The application does not contain a `semesterInfo.tsx` file
 or own those upstream feeds. `src/utilities.ts` defines the earliest offered semester.

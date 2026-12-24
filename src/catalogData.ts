@@ -3,6 +3,7 @@ import { cachedFetch } from "./hooks"
 import { generalInfoSchema, semesterCoursesSchema } from "./schemas"
 import { assertCourseCatalog, importSemesterCourses, type CatalogCourses } from "./catalog"
 import { refreshAnnualFeed } from "./annualRegistry"
+import { findCurrentSemester } from "./currentSemester"
 
 let catalogs: Record<string, CatalogCourses> = {}
 let version = 0
@@ -29,8 +30,10 @@ export const loadSemesterCourses = async (semester: string) => {
   return cacheSemesterCourses(semester, source)
 }
 export const loadGeneralInfo = () => cachedFetch(dataUrls.info, generalInfoSchema).then(info => {
-  if (defaultSemester !== info.currentSemester) { defaultSemester = info.currentSemester; changed() }
-  return info
+  // Keep the first answer: a page left open past the end of a semester must not switch by itself.
+  const currentSemester = defaultSemester ?? findCurrentSemester(info, new Date())
+  if (defaultSemester !== currentSemester) { defaultSemester = currentSemester; changed() }
+  return { ...info, currentSemester }
 })
 export const refreshAnnualData = async () => {
   try {
