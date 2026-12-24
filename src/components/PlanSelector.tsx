@@ -7,14 +7,17 @@ import { addPlan, deletePlan, renamePlan } from "../plans"
 const PlanNameForm = ({ initialName, onSave }: { initialName: string; onSave: (name: string) => Promise<void> }) => {
   const [name, setName] = useState(initialName)
   const [error, setError] = useState("")
-  // A second quick submission must not create a second plan while the first is being saved.
+  // A second quick submission must not create a second plan while the first is being saved,
+  // or while the dialog closes afterwards. Only a failure allows another attempt.
   const saving = useRef(false)
   const save = async () => {
     if (!name.trim() || saving.current) return
     saving.current = true
     try { await onSave(name.trim()) }
-    catch (failure) { setError(failure instanceof Error ? failure.message : "השינוי לא נשמר. נסו שוב.") }
-    finally { saving.current = false }
+    catch (failure) {
+      saving.current = false
+      setError(failure instanceof Error ? failure.message : "השינוי לא נשמר. נסו שוב.")
+    }
   }
   return (
     <form onSubmit={event => {

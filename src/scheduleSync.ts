@@ -13,6 +13,7 @@ import {
   workspaceContent,
   withCatalogSourceOrder,
 } from "./workspaceFormat"
+import { WorkspaceSaveError } from "./workspaceLock"
 import {
   Bytes,
   DocumentReference,
@@ -502,7 +503,9 @@ export const startScheduleSync = (options: SyncOptions) => {
         if (chosen && !resolution) resolution = chosen
         if (
           error instanceof CloudScheduleError ||
-          error instanceof LocalSyncSaveError ||
+          // Another tab holding the workspace is temporary, unlike storage that refuses to save.
+          (error instanceof LocalSyncSaveError &&
+            !(error.cause instanceof WorkspaceSaveError)) ||
           (error as { code?: string })?.code === "invalid-argument"
         )
           blockedVersion = attempted

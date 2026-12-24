@@ -117,6 +117,40 @@ describe("workspace lock", () => {
     expect(await inWorkspaceLock(() => "next")).toBe("next")
   })
 
+  test("only another tab's turn counts as a delay, not this tab's own queue", async () => {
+    const setTimer = globalThis.setTimeout, readClock = performance.now.bind(performance)
+    const start = readClock()
+    let elapsed = 0
+    let timers: { at: number; run: () => void }[] = []
+    const advance = async (to: number) => {
+      elapsed = to
+      const due = timers.filter(timer => timer.at <= to)
+      timers = timers.filter(timer => timer.at > to)
+      due.forEach(timer => timer.run())
+      await new Promise(resolve => setTimer(resolve, 5))
+    }
+    performance.now = () => start + elapsed
+    globalThis.setTimeout = ((run: () => void, delay: number) => { timers = [...timers, { at: elapsed + delay, run }] }) as unknown as typeof setTimeout
+    try {
+      const release = await hold()
+      const first = inWorkspaceLock(() => "first")
+      const holdingAgain = hold()
+      let outcome: unknown = "waiting"
+      void inWorkspaceLock(() => "second").catch((error: unknown) => { outcome = error })
+      await advance(9000)
+      release()
+      expect(await first).toBe("first")
+      await holdingAgain
+      await advance(10000)
+      expect(outcome).toBe("waiting")
+      await advance(19001)
+      expect(outcome).toBeInstanceOf(WorkspaceSaveError)
+    } finally {
+      performance.now = readClock
+      globalThis.setTimeout = setTimer
+    }
+  })
+
   test("without Web Locks a step runs immediately and announces nothing", async () => {
     locks = undefined
     const saving = inWorkspaceLock(() => { localStorage.setItem("Dib It", "changed"); return "done" })

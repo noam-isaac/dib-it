@@ -34,6 +34,9 @@ const catchUp = async (expected: number, deadline: number): Promise<void> => {
   return catchUp(expected, deadline)
 }
 
+// When this tab last had the lock. A long queue of its own saves is not another tab blocking them.
+let lastTurn = -Infinity
+
 let releaseMarker = () => {}
 /** Holding a lock named after the revision tells the next tab which write it must be able to see. */
 const publish = (locks: LockManager, value: number) => {
@@ -94,10 +97,16 @@ export const inWorkspaceLock = async <T>(
   const save = () => { run() }
   if (saveOnClose) unsaved = [...unsaved, save]
   const busy = new AbortController()
-  const timer = setTimeout(() => busy.abort(), BUSY_AFTER)
+  const giveUpAfter = (delay: number): ReturnType<typeof setTimeout> => setTimeout(() => {
+    const remaining = lastTurn + BUSY_AFTER - performance.now()
+    if (remaining > 0) timer = giveUpAfter(remaining)
+    else busy.abort()
+  }, delay)
+  let timer = giveUpAfter(BUSY_AFTER)
   try {
     return await locks.request(LOCK, { signal: busy.signal }, async () => {
       clearTimeout(timer)
+      lastTurn = performance.now()
       const latest = await publishedRevision(locks).catch(() => 0)
       await catchUp(latest, performance.now() + CATCH_UP_FOR).catch(() => {})
       const before = savedValues()

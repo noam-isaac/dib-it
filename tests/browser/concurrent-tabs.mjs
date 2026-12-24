@@ -80,7 +80,7 @@ const openContext = async (options = {}) => {
     return route.fulfill({ json: filename === "info.json" ? { currentSemester: "2026a", semesters: { "2026a": {}, "2026b": {} } }
       : filename.startsWith("courses-") ? catalog : {} })
   })
-  const tab = async ({ cloud, crashed = false } = {}) => {
+  const tab = async ({ cloud, crashed = false, idle = true } = {}) => {
     const page = await context.newPage()
     page.on("pageerror", error => errors.push(error.message))
     await prepareAnnualFeed(page)
@@ -104,7 +104,7 @@ const openContext = async (options = {}) => {
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
     if (!crashed) {
       await page.locator("#schedule-container").waitFor()
-      await savesFinished(page)
+      if (idle) await savesFinished(page)
     }
     return page
   }
@@ -396,6 +396,8 @@ const scenarios = {
     const create = await inOrder(gate, [() => page.evaluate(() => {
       const submit = [...document.querySelectorAll("form button[type=submit]")].find(item => item.textContent === "שמירה")
       submit.click(); submit.click()
+      // A third click lands after the save, while the dialog is still closing.
+      void navigator.locks.request("Dib It workspace", () => {}).then(() => setTimeout(() => submit.click(), 20))
     })])
     assert.equal(await page.getByRole("textbox", { name: "שם מערכת השעות", exact: true }).count(), 1, "the form stays open until the plan is saved")
     await create()
@@ -430,6 +432,19 @@ const scenarios = {
     assert.deepEqual(groups(await read(page)), untouched, "a refused edit is not saved later")
     await checkbox(page, ids[0], "02").click()
     assert.deepEqual(groups(await read(page)), chosen)
+    await context.close()
+  },
+
+  "opening a page while another tab never finishes saving": async () => {
+    const { context, errors, tab } = await openContext()
+    const gate = await tab()
+    await gate.evaluate(lock => new Promise(held => { void navigator.locks.request(lock, () => new Promise(() => held())) }), LOCK)
+    const page = await tab({ idle: false })
+    // Longer than the time after which a waiting save gives up.
+    await page.waitForTimeout(12000)
+    assert.equal(await page.locator("#schedule-container").count(), 1, "the loaded schedule stays on screen")
+    assert.equal(await page.locator(".mantine-Notification-root").count(), 0, "nothing was edited, so no failed save is reported")
+    assert.deepEqual(errors, [])
     await context.close()
   },
 

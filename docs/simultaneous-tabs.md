@@ -40,7 +40,7 @@ message, dialog closing or page reload waits for the actual result.
 | File restore | The reviewed contents are compared again inside the lock. An unreviewed edit stops the restore and asks for another review. |
 | Google download or merge | The expected local contents, sync receipt and retained navigation are read inside the lock. The result is known before the shared baseline or status changes. Network requests stay outside. |
 | Pending-upload record | Read and updated inside the lock, because tabs signed in to one account share it. |
-| Catalog reconciliation and legacy migration | Part of the same locked step as the save that causes them. |
+| Catalog reconciliation and legacy migration | Part of the same locked step as the save that causes them. Loading a catalog takes the lock only if it changes the schedules. |
 | Workspace reset | Waits for another tab's current save, then deletes. |
 
 `useLocalStorage` now initializes only display preferences, never the workspace.
@@ -55,8 +55,12 @@ message, dialog closing or page reload waits for the actual result.
 - **Closing or reloading a page** before an edit receives the lock stores the edit
   directly, without the lock. Otherwise it would be lost. Saves normally take a few
   milliseconds, so this needs another tab to save at that same moment to cause a loss.
-- **A tab that stops responding while saving** delays the others. After ten seconds they
-  report that the change was not saved, rather than writing without coordination.
+- **A tab that stops responding while saving** delays the others. After ten seconds without
+  a turn they report that the change was not saved, rather than writing without
+  coordination. A tab's own queue of saves does not count towards that time. Opening a page
+  still works, and Google sync tries again by itself.
+- **A very long stream of edits**, such as dragging in the color picker, is shown at once but
+  is stored a few seconds behind. Closing or reloading the page stores the rest.
 - Two edits to the same value still end with the later one. Display preferences are
   outside the workspace and are not coordinated.
 

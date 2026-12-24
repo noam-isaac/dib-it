@@ -25,11 +25,19 @@ const reportFailure = async <T>(save: Promise<T>): Promise<T> => {
   try { return await save } catch (error) { reportWorkspaceSaveError(error); throw error }
 }
 
-export const reconcileCatalogs = () => reportFailure(inWorkspaceLock(() => {
+const catalogUpdate = () => {
   const workspace = getWorkspace()
   const updated = reconcileActivePlan(workspace, getSemesterCatalogs())
-  if (JSON.stringify(updated) !== JSON.stringify(workspace)) saveWorkspace(updated)
-}))
+  return JSON.stringify(updated) === JSON.stringify(workspace) ? undefined : updated
+}
+/** Loading a catalog usually changes nothing, so opening a page must not depend on another tab's save. */
+export const reconcileCatalogs = () => reportFailure((async () => {
+  if (!catalogUpdate()) return
+  await inWorkspaceLock(() => {
+    const updated = catalogUpdate()
+    if (updated) saveWorkspace(updated)
+  })
+})())
 export const refreshAnnualClassification = async () => {
   await refreshAnnualData()
   await reconcileCatalogs()
