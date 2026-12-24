@@ -124,6 +124,7 @@ export const dibItCourseSchema = z.looseObject({
   groups: z.array(z.string()).optional(),
   color: z.string().optional(),
   studyPlanCategory: z.string().optional(),
+  considering: z.boolean().optional(),
 })
 export const dibItSchema = z
   .object({

@@ -160,6 +160,8 @@ try {
     // Keyboard and touch users can open the same details.
     await row("10000002").getByRole("button", { name: "הוספה" }).focus()
     await page.keyboard.press("Tab")
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "שמירה במערכת בשיקול")
+    await page.keyboard.press("Tab")
     await page.getByRole("tooltip").filter({ hasText: "לפי הקורסים שרשומים" }).waitFor()
     await page.keyboard.press("Tab")
     await page.getByRole("tooltip").filter({ hasText: "חופף בכל בחירת קבוצות" }).waitFor()

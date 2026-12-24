@@ -42,7 +42,7 @@ export interface PlanSemester {
   scheduledExams: CourseExam[]
 }
 
-/** A course the student is considering, or one that is already in the schedule. */
+/** Any course to compare with a schedule, including one that is already in it. */
 export interface PlanCandidate {
   id: string
   /** Groups that continue into the other semester of the same year. */
@@ -78,7 +78,7 @@ export interface ExamPair {
   impact: ExamImpact
 }
 
-const groupSlots = (courseId: string, semester: string, group?: CatalogGroup) => {
+export const groupSlots = (courseId: string, semester: string, group?: CatalogGroup) => {
   const lessons = group?.status === "ready" ? group.data.lessons ?? [] : []
   const slots = lessons.flatMap((lesson): LessonSlot[] => {
     const times = lesson.time?.split("-") ?? []
@@ -92,7 +92,7 @@ const groupSlots = (courseId: string, semester: string, group?: CatalogGroup) =>
 const overlap = (a: LessonSlot, b: LessonSlot) =>
   a.semester === b.semester && a.day === b.day && a.start < b.end && b.start < a.end
 
-const anyOverlap = (a: readonly LessonSlot[], b: readonly LessonSlot[]) =>
+export const anyOverlap = (a: readonly LessonSlot[], b: readonly LessonSlot[]) =>
   a.some(slot => b.some(other => overlap(slot, other)))
 
 /** One choice for every lesson type (lecture, tutorial, ...), without groups that meet at the same hours. */
@@ -103,7 +103,7 @@ const groupChoices = (groups: { type: string; option: GroupOption }[]): GroupCho
       .map(({ option }) => [JSON.stringify([option.complete, option.slots]), option])).values()],
   }))
 
-const groupType = (group: CatalogGroup) =>
+export const groupType = (group: CatalogGroup) =>
   (group.status === "ready" ? group.data : group.records[0])?.lessons?.[0]?.type ?? ""
 
 /** Whether one group can be picked from every choice without any overlap. The tightest choice goes first. */

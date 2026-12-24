@@ -58,6 +58,7 @@ const settingValue = (key: string, value: unknown) => {
       : value === "google"
         ? "גוגל"
         : "ברירת מחדל"
+  if (key === "considering") return value ? "כן" : "לא"
   return typeof value === "string" ? value : JSON.stringify(value)
 }
 const selectionDescription = (course: DibItCourse) =>
@@ -167,6 +168,7 @@ const fieldLabels: Record<string, string> = {
   name: "שם המערכת",
   color: "צבע",
   studyPlanCategory: "קטגוריה בתוכנית הלימודים",
+  considering: "בשיקול",
   awaitingClassification: "ממתין לסיווג",
   school: "חוג",
   studyPlan: "תוכנית לימודים",

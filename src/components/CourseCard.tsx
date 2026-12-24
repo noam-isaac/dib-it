@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react"
 import { useCourseFocus } from "../CourseFocusContext"
 import { dataUrls } from "../dataUrls"
 import { allTimeCoursesSchema, gradesSchema } from "../schemas"
+import { isConsidered, setConsidered } from "../considering"
+import type { CourseClashes } from "../scheduleClashes"
+import ClashNotes from "./ClashNotes"
 import { ActionIcon, Alert, Loader, Badge, Button, Checkbox, ColorInput, Tooltip } from "@mantine/core"
 import { useCourseInfo } from "../CourseInfoContext"
 import { useURLValue } from "../hooks"
@@ -20,9 +23,10 @@ export interface CourseCardProps {
   index: number
   semester: string
   compactView: boolean
+  clashes: CourseClashes | undefined
 }
 
-const CourseCard = ({ index, semester, compactView }: CourseCardProps) => {
+const CourseCard = ({ index, semester, compactView, clashes }: CourseCardProps) => {
   const [allTimeCourseInfo, loadingCourses, courseLoad] = useURLValue(
     dataUrls.courses, allTimeCoursesSchema
   )
@@ -58,7 +62,8 @@ const CourseCard = ({ index, semester, compactView }: CourseCardProps) => {
 
   const courseColor = getColor(course)
   const hasHours = sumHours(courseInfo, { semester, courses: { [semester]: [course] } }) > 0
-  const textColor = hasHours ? "white" : "var(--mantine-color-text)"
+  const considering = isConsidered(course)
+  const textColor = hasHours && !considering ? "white" : "var(--mantine-color-text)"
 
   let sum = 0
   let count = 0
@@ -72,6 +77,11 @@ const CourseCard = ({ index, semester, compactView }: CourseCardProps) => {
       }
     }
   }
+
+  const courseName = (id: string) => courseInfo[id]?.name ?? id
+  const mark = (value: boolean) => setDibIt(current => setConsidered(current, semester, course.id, value))
+  // A quiet icon is enough until one of two courses has to go; then the mark is offered in words.
+  const clashing = !!clashes && (clashes.hours?.kind === "always" || clashes.examPairs.length > 0)
 
   const year = parseInt(semester.slice(0, 4), 10)
   const imsYear = year - 1
@@ -94,9 +104,9 @@ const CourseCard = ({ index, semester, compactView }: CourseCardProps) => {
       key={course.id}
       className="card"
       style={{
-        backgroundColor: hasHours ? courseColor : "var(--mantine-color-default)",
-        boxShadow: hasHours ? `${courseColor}77 0px 5px 4px 0px` : "none",
-        border: hasHours ? "2px solid transparent" : "2px dashed var(--mantine-color-dimmed)",
+        backgroundColor: hasHours && considering ? `color-mix(in srgb, ${courseColor} 12%, var(--mantine-color-default))` : hasHours ? courseColor : "var(--mantine-color-default)",
+        boxShadow: hasHours && !considering ? `${courseColor}77 0px 5px 4px 0px` : "none",
+        border: hasHours && considering ? `2px dashed ${courseColor}` : hasHours ? "2px solid transparent" : "2px dashed var(--mantine-color-dimmed)",
         color: textColor,
         padding: 8,
         borderRadius: 10,
@@ -163,6 +173,10 @@ const CourseCard = ({ index, semester, compactView }: CourseCardProps) => {
             />
           )}
         </div>
+        {!considering && !clashing && <Tooltip label="עוד לא החלטתם? סימון בשיקול">
+          <ActionIcon variant="transparent" color={textColor} aria-label="סימון בשיקול"
+            className="fa-solid fa-scale-balanced" onClick={() => mark(true)} />
+        </Tooltip>}
         <Tooltip label="הסרת הקורס">
           <ActionIcon
             variant="transparent" color={textColor} aria-label="הסרת הקורס"
@@ -176,6 +190,14 @@ const CourseCard = ({ index, semester, compactView }: CourseCardProps) => {
           />
         </Tooltip>
       </div>
+      {clashes && <ClashNotes clashes={clashes} courseName={courseName} />}
+      {!!clashes?.considered.length && <div style={{ fontSize: 12, marginBottom: 5, opacity: 0.75 }}>
+        לא יחד עם: {clashes.considered.map(courseName).join(", ")} (בשיקול)
+      </div>}
+      {(considering || clashing) && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5, fontSize: 13 }}>
+        <span><i className="fa-solid fa-scale-balanced" aria-hidden="true" /> {considering ? "בשיקול" : "עוד לא החלטתם?"}</span>
+        <Button size="compact-xs" variant="default" onClick={() => mark(!considering)}>{considering ? "סימון כבטוח" : "סימון בשיקול"}</Button>
+      </div>}
       {!hasHours && <div style={{ fontSize: 12, marginBottom: 5 }}>ללא שעות במערכת</div>}
       {!compactView && (
         <div style={{ textAlign: "center", marginBottom: 10 }}>
@@ -228,6 +250,9 @@ const CourseCard = ({ index, semester, compactView }: CourseCardProps) => {
           />
           {group.status === "ready" ? <span>{group.group} ({group.data.lessons?.[0]?.type ?? ""}): {group.data.lecturer}</span>
             : <span role="status">{group.group}: נתונים סותרים במקור — לא ניתן להציג שיעורים</span>}
+          {clashes?.groups[group.group] && <span className={course.groups?.includes(group.group) ? "group-clash chosen" : "group-clash"}>
+            חופף ל{clashes.groups[group.group]!.map(courseName).join(", ")}
+          </span>}
           {annualGroups.includes(group.group!) && (
             <Tooltip label="קבוצה שנתית — הבחירה מסונכרנת בין סמסטר א׳ וב׳ באותה מערכת שעות">
               <Badge size="sm" ms={6}>שנתי</Badge>

@@ -22,7 +22,8 @@ export interface PlanCourseRowProps {
   /** The source confirms that no exam dates were published. */
   noExams: boolean
   missingPrerequisites: string | undefined
-  onAdd: () => void
+  considering: boolean
+  onAdd: (considering: boolean) => void
 }
 
 const formatTime = (minutes: number) =>
@@ -104,7 +105,7 @@ const Insight = ({ severity, icon, details, children }: { severity: 0 | 1 | 2; i
 
 const PlanCourseRow = ({
   id, name, semester, info, status, included, hasSchedule, annualGroups,
-  courseName, fit, exams, noExams, missingPrerequisites, onAdd,
+  courseName, fit, exams, noExams, missingPrerequisites, considering, onAdd,
 }: PlanCourseRowProps) => {
   const formatBlocker = (blocker: Blocker) => {
     const notes = [
@@ -132,16 +133,28 @@ const PlanCourseRow = ({
     <li className="plan-row" data-course={id}>
       {facts.length ? <Details lines={facts}><span className="plan-more">{title}</span></Details> : <span>{title}</span>}{" "}
       {!included && info && (
-        <Button variant="default" size="xs" leftSection={<i className="fa-solid fa-plus" aria-hidden="true" />} onClick={onAdd}>
-          הוספה
-        </Button>
+        <Button.Group style={{ display: "inline-flex" }}>
+          <Button variant="default" size="xs" leftSection={<i className="fa-solid fa-plus" aria-hidden="true" />} onClick={() => onAdd(false)}>
+            הוספה
+          </Button>
+          <Tooltip label="שמירה במערכת בשיקול">
+            <Button variant="default" size="xs" px={8} aria-label="שמירה במערכת בשיקול" onClick={() => onAdd(true)}>
+              <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+        </Button.Group>
       )}{" "}
       {!info && (
         <Badge className="plan-badge" variant="default" leftSection={<i className="fa-solid fa-calendar" aria-hidden="true" />}>
           לא עובר בסמסטר הנבחר
         </Badge>
       )}{" "}
-      {(included || status.taken) && (
+      {considering && (
+        <Badge className="plan-badge" variant="default" style={{ borderStyle: "dashed" }} leftSection={<i className="fa-solid fa-scale-balanced" aria-hidden="true" />}>
+          בשיקול
+        </Badge>
+      )}{" "}
+      {!considering && (included || status.taken) && (
         <Badge className="plan-badge" variant="filled" color="#257d37" leftSection={<i className="fa-solid fa-check" aria-hidden="true" />}>
           {included ? "נמצא במערכת" : status.taken}
         </Badge>

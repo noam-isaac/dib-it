@@ -3,6 +3,7 @@ import { booleanSchema, generalInfoSchema } from "../schemas"
 import { selectedCatalogConflicts } from "../catalog"
 import {
   ActionIcon,
+  Alert,
   Autocomplete,
   Button,
   Menu,
@@ -20,6 +21,8 @@ import { activePlanView } from "../plans"
 import { prepareSearch, searchItems } from "../search"
 import { examDataWarnings } from "../exams"
 import { getICS } from "../serialize"
+import { consideredCourses, settledCourses, isConsidered, setConsidered } from "../considering"
+import { scheduleClashes } from "../scheduleClashes"
 import {
   downloadFile,
   downloadBlob,
@@ -28,6 +31,8 @@ import {
   uploadJson,
 } from "../utilities"
 import AutoBidModal from "./AutoBidModal"
+import ClashNotes from "./ClashNotes"
+import ConsideredChoice from "./ConsideredChoice"
 import CourseCard from "./CourseCard"
 import GoogleSyncToggle from "./GoogleSyncToggle"
 import RegistrationModal from "./RegistrationModal"
@@ -80,6 +85,14 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
   }
   const semester = dibIt.semester ?? ""
   const hasCatalogConflicts = selectedCatalogConflicts(currentCourses, courseInfo).length > 0
+  const exported = settledCourses(currentCourses)
+  const omitted = consideredCourses(currentCourses).filter(course => !exported.includes(course))
+  const clashes = useMemo(() => scheduleClashes(semester, courseInfo, dibIt.courses?.[semester] ?? []), [semester, courseInfo, dibIt.courses])
+  // The new card is added at the end of the list, often out of sight, so its clashes are also reported here.
+  const [addedId, setAddedId] = useState("")
+  const added = currentCourses.find(course => course.id === addedId)
+  const addedClashes = added && clashes[added.id]
+  const courseName = (id: string) => courseInfo[id]?.name ?? id
   const selectedIds = new Set(currentCourses.map(course => course.id))
 
   return (
@@ -182,17 +195,17 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
               leftSection={<i className="fa-solid fa-calendar" aria-hidden="true" />}
               onClick={async () => {
                 try {
-                  const ics = await getICS(semester, currentCourses, courseInfo)
+                  const ics = await getICS(semester, exported, courseInfo)
                   downloadFile(
                     "calendar.ics",
                     "data:text/calendar;charset=utf-8," +
                       encodeURIComponent(ics)
                   )
-                  const warnings = examDataWarnings(currentCourses, courseInfo)
+                  const warnings = examDataWarnings(exported, courseInfo)
                   notifications.show({
                     title: warnings.length ? "הייצוא הושלם עם נתוני בחינות חלקיים או לא עדכניים" : "הייצוא הושלם בהצלחה",
                     message:
-                      [...warnings, "כעת עליכם לבצע ייבוא לקובץ ה-ICS שהורד. לחצו כאן כדי לפתוח את חלון הייבוא של Google Calendar."].join(" "),
+                      [...warnings, ...omitted.length ? [`הקורסים בשיקול לא נכללו: ${omitted.map(course => courseName(course.id)).join(", ")}.`] : [], "כעת עליכם לבצע ייבוא לקובץ ה-ICS שהורד. לחצו כאן כדי לפתוח את חלון הייבוא של Google Calendar."].join(" "),
                     style: { direction: "rtl" },
                     icon: <i className="fa-solid fa-check" aria-hidden="true" />,
                     color: warnings.length ? "yellow" : "green",
@@ -228,12 +241,12 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
                   size: "lg",
                   centered: true,
                   children: (
-                    <RegistrationModal
+                    <ConsideredChoice courses={currentCourses}>{courses => <RegistrationModal
                       planName={activePlan.name}
                       semester={semester}
-                      courses={currentCourses}
+                      courses={courses}
                       info={courseInfo}
-                    />
+                    />}</ConsideredChoice>
                   ),
                 })
               }
@@ -255,7 +268,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
               onClick={() =>
                 modals.open({
                   title: "המלצות בידינג אוטומטיות",
-                  children: <AutoBidModal courses={currentCourses} />,
+                  children: <ConsideredChoice courses={currentCourses}>{courses => <AutoBidModal key={courses.length} courses={courses} />}</ConsideredChoice>,
                   centered: true,
                 })
               }
@@ -289,6 +302,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
           const courseId = split[split.length - 1]?.split(")")[0]
           if (courseId && courseInfo[courseId] !== undefined) {
             setSearch("")
+            setAddedId(courseId)
             updateDibIt(current => {
               const courses = current.courses?.[semester] ?? []
               return courses.some(course => course.id === courseId) ? current : {
@@ -308,6 +322,22 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
         maxDropdownHeight={300}
       />
 
+      {added && addedClashes && (addedClashes.hours || addedClashes.examPairs.length > 0) && <Alert role="alert" variant="default" p="xs" mb={10} style={{ flex: "none" }}
+        title={`${courseName(added.id)} נוסף למערכת`} withCloseButton closeButtonLabel="סגירה" onClose={() => setAddedId("")}>
+        <ClashNotes clashes={addedClashes} courseName={courseName} />
+        <Button.Group mt={8}>
+          {!isConsidered(added) && <Button size="compact-sm" variant="default" onClick={() => {
+            setAddedId("")
+            updateDibIt(current => setConsidered(current, semester, added.id, true), workspace.activePlanId, semester)
+          }}>סימון בשיקול</Button>}
+          <Button size="compact-sm" variant="default" onClick={() => {
+            setAddedId("")
+            updateDibIt(current => ({ ...current, courses: { ...current.courses,
+              [semester]: (current.courses?.[semester] ?? []).filter(course => course.id !== added.id) } }), workspace.activePlanId, semester)
+          }}>ביטול ההוספה</Button>
+        </Button.Group>
+      </Alert>}
+
       <div id="course-list" aria-busy={!catalogReady}>
       {catalogReady && currentCourses.map((course, index) => (
         <CourseCard
@@ -315,6 +345,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
           index={index}
           semester={semester}
           compactView={compactView}
+          clashes={clashes[course.id]}
         />
       ))}
       </div>

@@ -22,6 +22,7 @@ import { useDibIt } from "./models"
 import { sumHours } from "./utilities"
 import { filterSearchOptions } from "./search"
 import { useCatalog } from "./useCatalog"
+import { consideredCourses, sureCourses } from "./considering"
 import { selectedCatalogConflicts } from "./catalog"
 
 const App = () => {
@@ -33,8 +34,11 @@ const App = () => {
   })
   const { courses, ready: catalogReady, failed: loadError, retry: retryCatalog, attempt: retry } = useCatalog(dibIt.semester, dibIt.customCourses, true, dibIt.activePlanId)
 
-  const conflicts = selectedCatalogConflicts(dibIt.courses?.[dibIt.semester ?? ""] ?? [], courses)
-  const hours = sumHours(courses, dibIt)
+  const semesterCourses = dibIt.courses?.[dibIt.semester ?? ""] ?? []
+  const conflicts = selectedCatalogConflicts(semesterCourses, courses)
+  const hoursOf = (list: typeof semesterCourses) => sumHours(courses, { ...dibIt, courses: { [dibIt.semester ?? ""]: list } })
+  const hours = hoursOf(sureCourses(semesterCourses))
+  const consideredHours = hoursOf(consideredCourses(semesterCourses))
 
   const shownTabs = visibleTabs(hiddenTabs)
   const tab = shownTabs.find(({ id }) => id === dibIt.tab)?.id ?? shownTabs[0]!.id
@@ -119,7 +123,10 @@ const App = () => {
                       ))}
                     </Button.Group>
                     <div style={{ flexGrow: 1 }} />
-                    <p style={{ fontSize: 22 }}>שעות: {catalogReady ? hours : "—"}{catalogReady && conflicts.length > 0 && " (חלקי)"}</p>
+                    <div style={{ flex: "none", lineHeight: 1.2 }}>
+                      <p style={{ fontSize: 22 }}>שעות: {catalogReady ? hours : "—"}{catalogReady && conflicts.length > 0 && " (חלקי)"}</p>
+                      {catalogReady && consideredHours > 0 && <p style={{ fontSize: 13 }}>ועוד {consideredHours} בשיקול</p>}
+                    </div>
                   </div>
                   {!catalogReady ? (
                     <div role={loadError ? "alert" : "status"} style={{ padding: 20 }}>

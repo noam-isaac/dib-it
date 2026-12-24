@@ -19,6 +19,7 @@ import { categoryColors } from "../categoryColors"
 import { hasSemesterStarted } from "../currentSemester"
 import { useLocalStorage, useURLValue } from "../hooks"
 import { refreshAnnualClassification, useDibIt } from "../models"
+import { isConsidered, sureCourses } from "../considering"
 import { alternativeSemester, compareExams, compareKeys, examSortKey, jointSchedule, lessonFit, planSemester } from "../planFit"
 import { saveStudyPlan } from "../plans"
 import { useCatalog } from "../useCatalog"
@@ -67,8 +68,9 @@ const StudyPlan = () => {
   const selectedPlan = plans[dibIt.school ?? ""]?.[dibIt.studyPlan ?? ""] ?? {}
 
   const annualGroups = (id: string) => annualGroupIds(dibIt, semester, id)
-  const current = planSemester(semester, courseInfo, currentCourses, annualGroups)
-  const otherPlan = otherCatalog.ready ? planSemester(other, otherCatalog.courses, dibIt.courses?.[other] ?? [], annualGroups) : undefined
+  // Only courses the student is sure about can raise a warning.
+  const current = planSemester(semester, courseInfo, sureCourses(currentCourses), annualGroups)
+  const otherPlan = otherCatalog.ready ? planSemester(other, otherCatalog.courses, sureCourses(dibIt.courses?.[other] ?? []), annualGroups) : undefined
   // An annual course already in the schedule can constrain a single-semester addition too.
   const joint = otherPlan && jointSchedule(current, otherPlan)
   const hasAnnual = current.scheduled.some(course => course.annual.length) || Object.values(selectedPlan).some(category =>
@@ -298,6 +300,7 @@ const StudyPlan = () => {
                       courseName={courseName}
                       fit={fit}
                       exams={exams}
+                      considering={currentCourses.some(course => course.id === courseId && isConsidered(course))}
                       noExams={info !== undefined && exams?.sittings === 0 && (!candidate.annual.length || (!!otherPlan
                         && candidate.annual.every(group => otherPlan.catalog[courseId]?.groups.has(group))
                         && courseExamSources({ id: courseId, groups: candidate.annual }, otherPlan.catalog[courseId])
@@ -305,10 +308,10 @@ const StudyPlan = () => {
                         && courseExamSources({ id: courseId }, info, "catalog").every(source => source.status === "ready")}
                       missingPrerequisites={checkPrerequisites(info?.prerequisites, pastCourses, pastAndPresentCourses,
                         id => `${allTimeCourseInfo[id]?.name} (${id})`)}
-                      onAdd={() => setDibIt(current => {
+                      onAdd={considering => setDibIt(current => {
                         const courses = current.courses?.[semester] ?? []
                         return courses.some(course => course.id === courseId) ? current : {
-                          ...current, courses: { ...current.courses, [semester]: [...courses, { id: courseId }] },
+                          ...current, courses: { ...current.courses, [semester]: [...courses, { id: courseId, ...considering ? { considering } : {} }] },
                         }
                       })}
                     />

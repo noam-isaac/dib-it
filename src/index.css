@@ -282,6 +282,23 @@ body,
 .exam-search { padding: 8px 0 24px; }
 .exam-search-row { padding: 7px 0; border-bottom: 1px solid var(--mantine-color-default-border); }
 
+.clash-note {
+  margin-bottom: 5px;
+  padding: 2px 8px;
+  border: 1px solid white;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.group-clash { margin-inline-start: 6px; font-size: 12px; opacity: 0.8; }
+.group-clash.chosen {
+  padding: 0 6px;
+  border-radius: 6px;
+  color: white;
+  background: var(--mantine-color-red-9);
+  opacity: 1;
+}
+
 /* Study plan */
 .plan-category {
   margin-top: 10px;

@@ -151,7 +151,7 @@ const courseSelections = (workspace: PlanWorkspace, id: string) =>
             ? [
                 [
                   semester,
-                  without(course, ["id", "color", "studyPlanCategory"]),
+                  without(course, ["id", "color", "studyPlanCategory", "considering"]),
                 ],
               ]
             : []
