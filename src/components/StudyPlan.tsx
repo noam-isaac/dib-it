@@ -16,6 +16,7 @@ import {
 } from "@mantine/core"
 import { annualGroupIds, otherSemester } from "../annualCourses"
 import { useCourseInfo } from "../CourseInfoContext"
+import { hasSemesterStarted } from "../currentSemester"
 import hash from "../color-hash"
 import { useLocalStorage, useURLValue } from "../hooks"
 import { refreshAnnualClassification, useDibIt } from "../models"
@@ -96,7 +97,7 @@ const StudyPlan = () => {
     // A course in the selected schedule is about this semester, wherever else it was saved.
     const saved = all.includes(semester) ? [] : all
     // Like the prerequisites, whatever comes before the selected semester counts as taken.
-    const taken = saved.filter(value => value < semester || value <= (generalInfo.currentSemester ?? "")).pop()
+    const taken = saved.filter(value => value < semester || hasSemesterStarted(generalInfo, value, new Date())).pop()
     const planned = taken ? undefined : saved[0]
     const alternative = courseInfo[courseId] ? undefined : alternativeSemester(allTimeCourseInfo[courseId]?.semesters, semester)
     return {
