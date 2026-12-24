@@ -64,7 +64,10 @@ const result = <T>(outcome: Outcome<T>) => {
 // being dropped, which is the only uncoordinated write left in a browser that supports locks.
 let unsaved: readonly (() => void)[] = []
 const saveBeforeClosing = () => unsaved.forEach(save => save())
-if (typeof document !== "undefined" && lockManager()) window.addEventListener("pagehide", saveBeforeClosing)
+// Firefox can stop a script in the middle of pagehide when its tab closes, so save already on
+// beforeunload. Mobile browsers may send only pagehide. Each save still runs just once.
+if (typeof document !== "undefined" && lockManager())
+  ["beforeunload", "pagehide"].forEach(event => window.addEventListener(event, saveBeforeClosing))
 
 const savedValues = () => {
   try { return JSON.stringify([...WORKSPACE_KEYS, ...legacyWorkspaceKeys()].map(key => localStorage.getItem(key))) }

@@ -53,7 +53,9 @@ message, dialog closing or page reload waits for the actual result.
 - **A tab still running an older version of the site** does not take the lock. It can
   overwrite, or be overwritten by, a simultaneous edit until it is refreshed.
 - **Closing or reloading a page** before an edit receives the lock stores the edit
-  directly, without the lock. Otherwise it would be lost. Saves normally take a few
+  directly, without the lock. Otherwise it would be lost. This happens on `beforeunload`,
+  because Firefox can stop a closing tab's script during `pagehide`; mobile browsers that
+  send only `pagehide` use that. Saves normally take a few
   milliseconds, so this needs another tab to save at that same moment to cause a loss.
 - **A tab that stops responding while saving** delays the others. After ten seconds without
   a turn they report that the change was not saved, rather than writing without

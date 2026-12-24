@@ -91,6 +91,8 @@ const openContext = async (options = {}) => {
         Object.entries({ "Dib It Fork Intro Seen": "true", "Dib It": JSON.stringify(stored), ...preferences })
           .forEach(([key, value]) => localStorage.setItem(key, value))
       sessionStorage.setItem("seeded", "true")
+      // Firefox sometimes stops the page's script during pagehide when a tab closes.
+      window.addEventListener("pagehide", event => { if (window.__cutPagehideShort) event.stopImmediatePropagation() })
       // Hold a tab between reading the workspace and using what it read, as a slow device would.
       const getItem = Storage.prototype.getItem
       window.__crashed = crashed && !sessionStorage.getItem("recovered")
@@ -111,17 +113,23 @@ const openContext = async (options = {}) => {
   return { context, errors, tab }
 }
 
+/** A busy computer can deliver a click after the other tab has finished, which tests nothing: the scenario starts again. */
+class MissedOverlap extends Error {}
+const requireOverlap = lateness => {
+  if (Math.max(...lateness) > 50) throw new MissedOverlap(`a click came ${Math.max(...lateness)} ms late`)
+}
 /** Click in both tabs at once; each finishes with the workspace it read only after its own delay. */
 const overlap = async steps => {
   const start = Date.now() + 100
-  await Promise.all(steps.map(({ page, target, delay }) => target.evaluate((element, { start, delay }) => new Promise(resolve => {
+  requireOverlap(await Promise.all(steps.map(({ target, delay }) => target.evaluate((element, { start, delay }) => new Promise(resolve => {
     window.__readUntil = start + delay
     setTimeout(() => {
       while (Date.now() < start) { /* Same instant in both processes. */ }
+      const late = Date.now() - start
       element.click()
-      resolve()
+      resolve(late)
     }, Math.max(0, start - Date.now() - 10))
-  }), { start, delay })))
+  }), { start, delay }))))
   await steps.reduce((previous, { page }) => previous.then(() => savesFinished(page)), Promise.resolve())
 }
 /** Stop every save, queue the given steps in a known order, then let them run. */
@@ -259,12 +267,12 @@ const scenarios = {
       const start = Date.now() + 100
       const click = (target, at, until) => target.evaluate((element, { at, until }) => new Promise(resolve => {
         window.__readUntil = until
-        setTimeout(() => { element.click(); resolve() }, Math.max(0, at - Date.now()))
+        setTimeout(() => { const late = Date.now() - at; element.click(); resolve(late) }, Math.max(0, at - Date.now()))
       }), { at, until })
       // In the second order the edit has already read everything when the reset deletes it.
-      await Promise.all(editFirst
+      requireOverlap(await Promise.all(editFirst
         ? [click(checkbox(editing, ids[0], "02"), start, 0), click(confirm, start + 100, 0)]
-        : [click(checkbox(editing, ids[0], "02"), start, start + 200), click(confirm, start + 60, 0)])
+        : [click(checkbox(editing, ids[0], "02"), start, start + 200), click(confirm, start + 60, 0)]))
       await loaded
       await resetting.locator("#schedule-container").waitFor()
       await savesFinished(editing)
@@ -408,9 +416,10 @@ const scenarios = {
   },
 
   "closing the page before its save": async () => {
-    for (const leave of ["reload", "close"]) {
+    for (const leave of ["reload", "close", "close with pagehide cut short"]) {
       const { context, errors, tab } = await openContext()
       const [page, gate] = [await tab(), await tab()]
+      if (leave.endsWith("cut short")) await page.evaluate(() => { window.__cutPagehideShort = true })
       await inOrder(gate, [async () => { await checkbox(page, ids[0], "02").click(); await checkbox(page, ids[1], "02").click() }])
       if (leave === "reload") await page.reload()
       else await page.close({ runBeforeUnload: true })
@@ -515,6 +524,10 @@ const scenarios = {
   },
 }
 
+const attempt = (run, retries = 5) => run().catch(error => {
+  if (!(error instanceof MissedOverlap) || retries === 0) throw error
+  return attempt(run, retries - 1)
+})
 const failures = []
 try {
   await server.listen()
@@ -523,7 +536,7 @@ try {
   const worker = async () => {
     for (const [name, run] of remaining) {
       const started = Date.now()
-      try { await run(); console.log(`PASS ${engine}: ${name} (${Date.now() - started} ms)`) }
+      try { await attempt(run); console.log(`PASS ${engine}: ${name} (${Date.now() - started} ms)`) }
       catch (error) { failures.push(name); console.error(`FAIL ${engine}: ${name} — ${error.message}`) }
     }
   }
