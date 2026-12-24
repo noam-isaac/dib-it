@@ -73,6 +73,8 @@ export type ExamImpact = 0 | 1 | 2 | 3
 export interface ExamPair {
   own: CourseExam
   exam: CourseExam
+  /** The semester whose schedule holds the other exam. */
+  semester: string
   name: string
   days: number
   impact: ExamImpact
@@ -280,6 +282,7 @@ export const compareExams = (candidate: PlanCandidate, current: PlanSemester, ot
     .filter(exam => exam.course.id !== candidate.id)
     .map((exam): ExamPair => ({
       own, exam,
+      semester: semester.semester,
       name: semester.catalog[exam.course.id]?.name ?? exam.course.id,
       days: daysBetween(own, exam),
       impact: examImpact(own, exam),

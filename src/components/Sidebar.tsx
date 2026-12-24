@@ -384,8 +384,8 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
           <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
             setConsidered(view, semester, alert.id, true))}>סימון בשיקול</Button>
           {blocker && <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
-            setConsidered(setConsidered(view, semester, alert.id, true),
-              sure.some(course => course.id === blocker) ? semester : other, blocker, true))}>שניהם בשיקול</Button>}
+            blocker.semesters.reduce((marked, key) => setConsidered(marked, key, blocker.id, true),
+              setConsidered(view, semester, alert.id, true)))}>שניהם בשיקול</Button>}
           <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
             removeCourse(view, semester, alert.id))}>ביטול ההוספה</Button>
         </Group>

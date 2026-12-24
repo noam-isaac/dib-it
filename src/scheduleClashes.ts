@@ -39,11 +39,16 @@ const withChosenGroups = (courses: DibItCourse[], catalog: CatalogCourses): Cata
 export const hasClash = (clashes: CourseClashes | undefined): clashes is CourseClashes =>
   !!clashes && clashes.hours.length + clashes.examPairs.length > 0
 
-/** The sure course in the way, when there is exactly one. */
+/** The sure course in the way, when there is exactly one, and the semesters where it is. It may be saved in the other one too. */
 export const singleClash = ({ hours, examPairs }: CourseClashes) => {
-  const ids = new Set([...hours.flatMap(({ blockers }) => blockers.map(blocker => blocker.courseId)), ...examPairs.map(pair => pair.exam.course.id)])
+  const found = [
+    ...hours.flatMap(({ blockers }) => blockers.map(({ courseId, semester }) => ({ id: courseId, semester }))),
+    ...examPairs.map(({ exam, semester }) => ({ id: exam.course.id, semester })),
+  ]
+  const id = found[0]?.id
   // Hours without blockers are blocked by several courses together.
-  return ids.size === 1 && hours.every(({ blockers }) => blockers.length) ? [...ids][0] : undefined
+  return id && found.every(clash => clash.id === id) && hours.every(({ blockers }) => blockers.length)
+    ? { id, semesters: [...new Set(found.map(({ semester }) => semester))] } : undefined
 }
 
 /**

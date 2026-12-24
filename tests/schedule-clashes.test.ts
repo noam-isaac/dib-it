@@ -73,7 +73,7 @@ describe("schedule clashes", () => {
   })
   test("names the course in the way only when it is the only one", () => {
     const single = (...courses: Parameters<typeof clashes>) => singleClash(clashes(...courses).blocked!)
-    expect(single(core, { id: "blocked" })).toBe("core")
+    expect(single(core, { id: "blocked" })).toEqual({ id: "core", semesters: ["2027a"] })
     expect(single(core, { id: "alsoBlocked" }, { id: "blocked" })).toBeUndefined()
     // Blocked by the two together, although it fits beside each of them.
     const crowded = clashes({ id: "between1" }, { id: "between2" }, { id: "between" }).between!
@@ -129,6 +129,19 @@ describe("clashes in the other semester of the year", () => {
     const result = both([yearly, rival], [yearly, rival])
     expect(result.rival!.examPairs.map(({ exam }) => exam.course.id)).toEqual(["yearly"])
     expect(result.yearly).toEqual(quiet)
+  })
+  test("a course saved in both semesters is in the way only where it clashes", () => {
+    const twice = { id: "twice" }
+    const single = (time: string, exam: string) => {
+      const course = (day: string, hours: string, date: string) => ({ twice: { name: "פעמיים", exams: exams(date, "30/08/2027"), groups: [group("01", "שיעור", day, hours)] } })
+      const add = (semester: string, source: Parameters<typeof importSemesterCourses>[1], catalog: typeof fall) => ({ ...catalog, ...importSemesterCourses(semester, source) })
+      return singleClash(scheduleClashes(
+        { semester: "2027a", catalog: add("2027a", course("ד", time, "01/02/2027"), fall), courses: [twice, { id: "rival" }] },
+        { semester: "2027b", catalog: add("2027b", course("ג", "10:00-12:00", exam), spring), courses: [twice, { id: "rival" }] }, annual).rival!)
+    }
+    expect(single("16:00-18:00", "01/07/2027")).toEqual({ id: "twice", semesters: ["2027b"] })
+    expect(single("11:00-13:00", "15/07/2027")).toEqual({ id: "twice", semesters: ["2027a"] })
+    expect(single("11:00-13:00", "01/07/2027")).toEqual({ id: "twice", semesters: ["2027a", "2027b"] })
   })
 })
 

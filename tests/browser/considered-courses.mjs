@@ -22,6 +22,7 @@ const catalog = {
   [UNCLEAR]: { name: "קורס עם נתונים סותרים", exams: [], groups: [lesson("01", "שיעור", "ו", "12:00-13:00"), lesson("01", "שיעור", "ו", "14:00-15:00")] },
 }
 const spring = { [YEARLY]: catalog[YEARLY],
+  [OTHER]: { ...catalog[OTHER], exams: exams("21/06/2027", "21/07/2027"), groups: [lesson("01", "שיעור", "א", "11:00-13:00")] },
   [SPRING]: { name: "קורס אביב", exams: exams("20/06/2027", "20/07/2027"), groups: [lesson("01", "שיעור", "א", "11:00-13:00")] } }
 const annual = { version: 1, years: { "2027": {
   source: "https://www.ims.tau.ac.il/Tal/KR/Search_P.aspx", filter: "ckSem=0", verifiedAt: "2026-12-01",
@@ -341,6 +342,16 @@ try {
     assert.deepEqual([await savedMarks(), await savedMarks("2027b")], [[OTHER, `${YEARLY}?`], [`${SPRING}?`, `${YEARLY}?`]])
     assert.deepEqual(await notes(card(YEARLY)), [])
     await finish()
+
+    // Not decided yet when to take it: the same course is saved in both semesters, and only one of them clashes.
+    const twice = await open([sure(OTHER, "01")], { next: [sure(OTHER, "01")] })
+    await twice.add(YEARLY)
+    assert.deepEqual(await twice.notes(twice.alert), [redHours("קורס נוסף (סמסטר ב')")])
+    await twice.alert.getByRole("button", { name: "שניהם בשיקול", exact: true }).click()
+    await twice.alert.waitFor({ state: "detached" })
+    assert.deepEqual([await twice.savedMarks(), await twice.savedMarks("2027b")], [[OTHER, `${YEARLY}?`], [`${OTHER}?`, `${YEARLY}?`]])
+    assert.deepEqual(await twice.notes(twice.card(YEARLY)), [])
+    await twice.finish()
   }
 
   /** The other semester is only for annual courses, so it must not slow down the one that is shown. */
