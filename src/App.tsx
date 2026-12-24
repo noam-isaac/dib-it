@@ -19,7 +19,7 @@ import StudyPlan from "./components/StudyPlan"
 import { useLocalStorage } from "./hooks"
 import { visibleTabs } from "./tabs"
 import { useDibIt } from "./models"
-import { sumHours } from "./utilities"
+import { weeklyHours } from "./planFit"
 import { filterSearchOptions } from "./search"
 import { useCatalog } from "./useCatalog"
 import { allCourses } from "./considering"
@@ -36,9 +36,8 @@ const App = () => {
 
   const semesterCourses = dibIt.courses?.[dibIt.semester ?? ""] ?? []
   const conflicts = selectedCatalogConflicts(semesterCourses, courses)
-  const hoursOf = (list: typeof semesterCourses) => sumHours(courses, { ...dibIt, courses: { [dibIt.semester ?? ""]: list } })
-  const hours = hoursOf(semesterCourses)
-  const consideredHours = hoursOf(dibIt.considered?.[dibIt.semester ?? ""] ?? [])
+  const hours = weeklyHours(dibIt.semester ?? "", courses, semesterCourses)
+  const consideredHours = weeklyHours(dibIt.semester ?? "", courses, dibIt.considered?.[dibIt.semester ?? ""] ?? [])
 
   const shownTabs = visibleTabs(hiddenTabs)
   const tab = shownTabs.find(({ id }) => id === dibIt.tab)?.id ?? shownTabs[0]!.id

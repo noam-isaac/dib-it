@@ -52,7 +52,7 @@ try {
       }
     }, annual)
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
-    await page.getByText("אין מבחנים להצגה.", { exact: false }).waitFor()
+    await page.getByText("אין מבחנים להצגה", { exact: false }).waitFor()
     release()
     const examRows = page.locator("#content p").filter({ hasText: "בחינה סופית" })
     await examRows.first().waitFor()
@@ -81,12 +81,13 @@ try {
     const card = page.locator("#course-21721600")
     await card.getByRole("checkbox", { name: /^קבוצה 01/ }).uncheck()
     await card.getByRole("checkbox", { name: /^קבוצה 02/ }).uncheck()
-    await page.getByText("אין מבחנים להצגה.", { exact: false }).waitFor()
+    await card.getByText("עוד לא נבחרו קבוצות", { exact: true }).waitFor()
+    assert.equal(await examRows.count(), 2, "exams do not wait for a chosen group")
     await card.getByRole("checkbox", { name: /^קבוצה 01/ }).check()
     await examRows.first().waitFor()
     await page.locator("#semester-selector").click()
     await page.getByRole("option").nth(0).click()
-    await page.getByText("אין מבחנים להצגה.", { exact: false }).waitFor()
+    await page.getByText("אין מבחנים להצגה", { exact: false }).waitFor()
     assert.equal(await examRows.count(), 0, "annual finals do not leak into semester A")
     await page.locator("#semester-selector").click()
     await page.getByRole("option").nth(1).click()
@@ -126,7 +127,7 @@ try {
       verifiedAt: "2099-01-04T00:00:00Z", groups: { "01": [], "02": [] },
     } } }
     await refresh()
-    await page.getByText("אין מבחנים להצגה.", { exact: false }).waitFor()
+    await page.getByText("אין מבחנים להצגה", { exact: false }).waitFor()
     assert.equal(await examRows.count(), 0, "cancellation clears cached dates")
     await page.getByRole("button", { name: "תוכנית", exact: true }).click()
     await page.getByText("אין מועדי בחינות שפורסמו", { exact: true }).waitFor()

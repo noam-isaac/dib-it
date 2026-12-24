@@ -12,7 +12,7 @@ import {
 import ExamDataNotice from "./ExamDataNotice"
 import { useMemo, useState } from "react"
 import { useCourseInfo } from "../CourseInfoContext"
-import { collectExams, filterExamDates, isCourseScheduled } from "../exams"
+import { collectExams, filterExamDates } from "../exams"
 import { useDibIt } from "../models"
 import { addCourse, allCourses, isConsidered } from "../considering"
 import { getColor } from "../utilities"
@@ -169,8 +169,7 @@ const ExamSearch = ({ initialDate }: { initialDate: string }) => {
                   </Text>
                   <Text size="xs" c="dimmed">
                     {exam.course.id}
-                    {selected &&
-                    isCourseScheduled(selected, info[exam.course.id])
+                    {selected
                       ? isConsidered(selected) ? " · אולי" : " · במערכת שלי"
                       : ""}
                   </Text>

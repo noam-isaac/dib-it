@@ -126,15 +126,13 @@ try {
   await page.evaluate(async () => {
     const { getDibIt, setDibIt } = await import("/src/models.ts")
     const view = getDibIt()
-    view.courses[view.semester][0].groups = []
-    setDibIt(view)
+    window.savedCourses = view.courses
+    setDibIt({ ...view, courses: { ...view.courses, [view.semester]: [] } })
   })
-  await page.getByText(/אין מבחנים לתרגול בקורסים שנבחרו/).waitFor()
+  await page.getByText(/אין מבחנים לתרגול בקורסים שהוספתם/).waitFor()
   await page.evaluate(async () => {
     const { getDibIt, setDibIt } = await import("/src/models.ts")
-    const view = getDibIt()
-    view.courses[view.semester][0].groups = ["01"]
-    setDibIt(view)
+    setDibIt({ ...getDibIt(), courses: window.savedCourses })
   })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole("button", { name: "מבחנים", exact: true }).click()

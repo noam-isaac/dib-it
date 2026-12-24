@@ -5,7 +5,7 @@ import utc from "dayjs/plugin/utc"
 import timezone from "dayjs/plugin/timezone"
 import { DibItCourse } from "./models"
 import { loadGeneralInfo } from "./catalogData"
-import { collectExams, isCourseScheduled, examDataWarnings } from "./exams"
+import { collectExams, examDataWarnings } from "./exams"
 import { parseTime } from "./utilities"
 
 dayjs.extend(utc)
@@ -53,7 +53,7 @@ export const createCalendar = (
   }
   for (const c of courses) {
     const course = courseInfo[c.id]
-    if (!course || !isCourseScheduled(c, course)) continue
+    if (!course) continue
     for (const group of selectedGroups(c, course)) {
       if (group.status !== "ready") continue
       for (const [index, lesson] of (group.data.lessons ?? []).entries()) {

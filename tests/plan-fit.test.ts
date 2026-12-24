@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { importSemesterCourses, resolveCatalog } from "../src/catalog"
-import { alternativeSemester, compareExams, compareKeys, examPairsForDisplay, examSeverity, examSortKey, type ExamImpact, jointSchedule, lessonFit, planSemester } from "../src/planFit"
+import { alternativeSemester, compareExams, compareKeys, examPairsForDisplay, examSeverity, examSortKey, type ExamImpact, jointSchedule, lessonFit, planSemester, weeklyHours } from "../src/planFit"
 
 const group = (id: string, type: string, ...times: [string, string][]) => ({
   group: id, lecturer: "", lessons: times.map(([day, time]) => ({ day, time, type, building: "", room: "" })),
@@ -291,4 +291,17 @@ test("a missing course points to the same year, then the next semester, then the
   expect(alternativeSemester(["2028a", "2025a"], "2027b")).toEqual({ semester: "2028a", past: false })
   expect(alternativeSemester(["2025a", "2025b"], "2027b")).toEqual({ semester: "2025b", past: true })
   expect(alternativeSemester(undefined, "2027b")).toBeUndefined()
+})
+
+test("weekly hours count a course before its groups are chosen, once for every lesson type", () => {
+  const group = (id: string, type: string, time: string) => ({ group: id, lessons: [{ day: "א", time, type }] })
+  const catalog = importSemesterCourses("2027a", { course: { groups: [
+    group("01", "שיעור", "10:00-13:00"), group("02", "תרגיל", "14:00-16:00"), group("03", "תרגיל", "16:00-17:00"),
+    group("04", "תרגיל", ""), group("05", "סמינר", "10:00-14:00"), group("06", "הדרכה אישית", "18:00-20:00"),
+  ] } })
+  const hours = (...groups: string[]) => weeklyHours("2027a", catalog, [{ id: "course", groups }])
+  expect(hours()).toBe(4)
+  expect(weeklyHours("2027a", catalog, [{ id: "course" }, { id: "unknown" }])).toBe(4)
+  expect(hours("01")).toBe(3)
+  expect(hours("01", "02")).toBe(5)
 })

@@ -84,7 +84,7 @@ You are **highly encouraged** to send pull requests or feature requests!
 
 ## Exams
 
-The personal exam list, practice list, exam-spacing suggestions, and calendar export include only courses with a selected group that exists in the current semester. Adding a course to the sidebar alone does not schedule it.
+A course counts from the moment it is added: its exams appear in the personal exam list, practice list, exam spacing and calendar export, and its weekly hours in the total. Until groups are chosen, the total assumes one group of every lesson type, and the exams are those of all groups. The timetable, the lessons in the calendar export and the registration form need chosen groups. Courses marked **אולי** are shown but do not count.
 
 The **מבחנים** tab keeps the original personal exam list, spacing indicator, and calendar. Click **חיפוש קורסים לפי תאריך בחינה**, or a day in the calendar, to discover exams across the selected semester. Choose a single date or an inclusive range using the date fields. Course and faculty filters are under **סינון לפי קורס או פקולטה**. Add a matching course to the sidebar to choose its groups. All exam sittings are included; entries without a valid date are skipped.
 

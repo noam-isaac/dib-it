@@ -270,6 +270,20 @@ try {
     await failing.one.page.context().close()
   }
 
+  /** Leaving the groups empty is not a way to say "maybe": such a course counts, and only its lessons wait. */
+  const noGroups = async () => {
+    const { page, card, consider, finish } = await open([sure(CORE)], { tab: "exams" })
+    await card(CORE).getByText("עוד לא נבחרו קבוצות", { exact: true }).waitFor()
+    await page.getByText(/^שעות: [1-9]/).waitFor()
+    const exams = page.locator("#content").getByText(catalog[CORE].name)
+    assert.ok(await exams.count() > 0, "the exams of a sure course do not wait for its groups")
+    await consider(CORE)
+    await page.getByText("שעות: 0", { exact: true }).waitFor()
+    assert.ok(await exams.count() > 0, "an undecided course keeps its exams on screen")
+    await page.getByText("(אולי)").first().waitFor()
+    await finish()
+  }
+
   const examsTab = async () => {
     const { page, notes, card, consider, finish } = await open([core, sure(SECOND_EXAM, "01"), maybe(ELECTIVE, "01"), maybe(RIVAL, "01")], { tab: "exams" })
     assert.deepEqual(await notes(card(CORE)), [], "only the exam calendar shows two sure exams on one day in red")
@@ -487,7 +501,7 @@ try {
   }
 
   await Promise.all([marking(1280), marking(390), alerts(1280), alerts(390)])
-  await Promise.all([clashes(), examsTab(), plan(), simultaneous()])
+  await Promise.all([clashes(), examsTab(), noGroups(), plan(), simultaneous()])
   await Promise.all([yearly(), otherSemester(), exporting(), readable("apple"), readable("google"), loading()])
   console.log(`PASS ${engine} considered courses: marking, saved order, addition alert, simultaneous tabs, red and quiet clashes, exams, study plan, annual courses, calendar, forms, dark and print, 390px`)
 } finally {

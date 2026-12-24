@@ -29,6 +29,8 @@ export interface CourseCardProps {
   courseName: (id: string) => string
 }
 
+const NO_GROUPS = "עוד לא נבחרו קבוצות"
+
 const CourseCard = ({ id, semester, compactView, clashes, courseName }: CourseCardProps) => {
   const [allTimeCourseInfo, loadingCourses, courseLoad] = useURLValue(
     dataUrls.courses, allTimeCoursesSchema
@@ -154,7 +156,7 @@ const CourseCard = ({ id, semester, compactView, clashes, courseName }: CourseCa
 
   if (considering) {
     const groups = selectedGroups(course, courseInfo[course.id])
-    const missing = !groups.length ? "עוד לא נבחרו קבוצות" : groups.some(({ status }) => status !== "ready") ? "נתונים סותרים במקור — חלק מהשיעורים לא מוצגים"
+    const missing = !groups.length ? NO_GROUPS : groups.some(({ status }) => status !== "ready") ? "נתונים סותרים במקור — חלק מהשיעורים לא מוצגים"
       : !hasHours && "ללא שעות במערכת"
     return (
       <div ref={cardRef} id={`course-${course.id}`} className="considered">
@@ -230,7 +232,7 @@ const CourseCard = ({ id, semester, compactView, clashes, courseName }: CourseCa
           />
         </Tooltip>
       </div>
-      {!hasHours && <div style={{ fontSize: 12, marginBottom: 5 }}>ללא שעות במערכת</div>}
+      {!hasHours && <div style={{ fontSize: 12, marginBottom: 5 }}>{selectedGroups(course, courseInfo[course.id]).length ? "ללא שעות במערכת" : NO_GROUPS}</div>}
       {!compactView && (
         <div style={{ textAlign: "center", marginBottom: 10 }}>
           {count !== 0 && (

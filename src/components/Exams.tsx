@@ -59,7 +59,7 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
   const sureExams = collectExams(dibIt.courses?.[dibIt.semester ?? ""] ?? [], courseInfo)
 
   if (!firstExam) {
-    return <><ExamDataNotice courses={currentCourses} /><Text c="dimmed" my="md">אין מבחנים להצגה. בחרו קבוצות לימוד בקורסים שבמערכת.</Text></>
+    return <><ExamDataNotice courses={currentCourses} /><Text c="dimmed" my="md">אין מבחנים להצגה בקורסים שהוספתם.</Text></>
   }
 
   return (

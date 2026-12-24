@@ -25,7 +25,7 @@ test("annual mid-year exams and retakes belong to A; finals belong to B across d
     const expected = semester.endsWith("a") ? ["2090-01-21", "2090-03-21"] : ["2090-06-27"]
     expect(collectExams(selected, info).map(exam => exam.key)).toEqual(expected)
     expect(collectExams([{ id, groups: ["02"] }], info).map(exam => exam.key)).toEqual(semester.endsWith("a") ? [] : ["2090-07-22"])
-    expect(collectExams([{ id }], info)).toEqual([])
+    expect(collectExams([{ id }], info)).toEqual(collectExams([{ id }], info, "catalog"))
     expect(collectExams([{ id }], info, "catalog").map(exam => exam.key)).toEqual([...expected, "2090-06-26", ...(semester.endsWith("b") ? ["2090-07-22"] : [])].sort())
     expect(raw[id].exams[0].date).toBe("26/06/2090")
     const ics = createCalendar(semester, selected, info, { startDate: "2089-10-01", endDate: "2089-10-31" })

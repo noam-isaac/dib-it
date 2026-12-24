@@ -2,7 +2,7 @@ import { toBlob } from "html-to-image"
 import { toHebrewJewishDate } from "jewish-date"
 import hash from "./color-hash"
 import { DibIt, DibItCourse } from "./models"
-import { selectedGroups, type CatalogCourses } from "./catalog"
+import { selectedGroups, type CatalogCourses, type CatalogGroup } from "./catalog"
 
 export const MILLISECONDS_IN_DAY = 1000 * 60 * 60 * 24
 
@@ -125,18 +125,22 @@ export const parseTime = (value: string | undefined) => {
   return Number(match[1]) * 60 + Number(match[2])
 }
 
+/** The published weekly minutes of one group. */
+export const groupMinutes = (group: CatalogGroup) => (group.status === "ready" ? group.data.lessons ?? [] : [])
+  .reduce((minutes, lesson) => {
+    if (!/^[א-ו]$/.test(lesson.day ?? "")) return minutes
+    const times = lesson.time?.split("-")
+    if (times?.length !== 2) return minutes
+    const start = parseTime(times[0]), end = parseTime(times[1])
+    return minutes + (start !== undefined && end !== undefined && end > start ? end - start : 0)
+  }, 0)
+
+/** The weekly hours of the chosen groups. */
 export const sumHours = (info: CatalogCourses, view: DibIt) =>
   (view.courses?.[view.semester ?? ""] ?? [])
     .filter(course => info[course.id]?.semester === view.semester)
     .flatMap(course => selectedGroups(course, info[course.id]))
-    .flatMap(group => group.status === "ready" ? group.data.lessons ?? [] : [])
-    .reduce((minutes, lesson) => {
-      if (!/^[א-ו]$/.test(lesson.day ?? "")) return minutes
-      const times = lesson.time?.split("-")
-      if (times?.length !== 2) return minutes
-      const start = parseTime(times[0]), end = parseTime(times[1])
-      return minutes + (start !== undefined && end !== undefined && end > start ? end - start : 0)
-    }, 0) / 60
+    .reduce((minutes, group) => minutes + groupMinutes(group), 0) / 60
 
 export const getPastAndPresentCourses = (dibIt: DibIt, until?: string) => {
   const pastCourses = new Set<string>()

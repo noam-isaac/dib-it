@@ -1,7 +1,7 @@
-import type { CatalogCourses, CatalogGroup } from "./catalog"
+import type { CatalogCourse, CatalogCourses, CatalogGroup } from "./catalog"
 import { collectExams, parseDateString, type CourseExam } from "./exams"
 import type { DibItCourse } from "./models"
-import { MILLISECONDS_IN_DAY, parseTime } from "./utilities"
+import { groupMinutes, MILLISECONDS_IN_DAY, parseTime, sumHours } from "./utilities"
 
 /** One weekly meeting. Minutes are counted from midnight. */
 export interface LessonSlot {
@@ -107,6 +107,25 @@ const groupChoices = (groups: { type: string; option: GroupOption }[]): GroupCho
 
 export const groupType = (group: CatalogGroup) =>
   (group.status === "ready" ? group.data : group.records[0])?.lessons?.[0]?.type ?? ""
+
+/**
+ * What a student will probably pick: one group of every lesson type, the shortest where their hours differ.
+ * As in surelyRequired, personal guidance does not count and a seminar replaces the lecture.
+ */
+const probableGroups = (info: CatalogCourse | undefined): string[] => {
+  const kind = (group: CatalogGroup) => groupType(group) === "סמינר" ? "שיעור" : groupType(group)
+  const groups = [...info?.groups.values() ?? []].filter(group => groupType(group) !== "הדרכה אישית")
+  // A group without published hours says nothing about the length of the others.
+  const length = (group: CatalogGroup) => groupMinutes(group) || Infinity
+  return [...new Set(groups.map(kind))].map(type => groups.filter(group => kind(group) === type)
+    .reduce((best, group) => length(group) < length(best) ? group : best).group)
+}
+
+/** The weekly hours of these courses. A course counts from the moment it is added, before any group is chosen. */
+export const weeklyHours = (semester: string, catalog: CatalogCourses, courses: DibItCourse[]) => sumHours(catalog, {
+  semester,
+  courses: { [semester]: courses.map(course => course.groups?.length ? course : { ...course, groups: probableGroups(catalog[course.id]) }) },
+})
 
 /** Whether one group can be picked from every choice without any overlap. The tightest choice goes first. */
 const canCombine = (choices: GroupChoice[]): boolean => {
