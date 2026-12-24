@@ -46,8 +46,13 @@ describe("current semester", () => {
       noon("2026-12-24"))).toBe("2027a")
   })
 
-  test("the feed value is the fallback once no dates cover today or later", () => {
-    expect(findCurrentSemester(info, noon("2027-06-28"))).toBe("2026a")
+  test("once the dates run out, the later of the last dated semester and the feed value is used", () => {
+    expect(findCurrentSemester(info, noon("2027-06-28"))).toBe("2027b")
+    expect(findCurrentSemester({ ...info, currentSemester: "2028a" }, noon("2027-06-28"))).toBe("2028a")
+    expect(findCurrentSemester({ semesters: info.semesters }, noon("2027-06-28"))).toBe("2027b")
+  })
+
+  test("the feed value is used when no semester has dates", () => {
     expect(findCurrentSemester({ currentSemester: "2026a" }, noon("2026-12-24"))).toBe("2026a")
     expect(findCurrentSemester({ currentSemester: "2026a", semesters: { "2026a": {}, "2026b": {} } }, noon("2026-12-24"))).toBe("2026a")
     expect(findCurrentSemester({}, noon("2026-12-24"))).toBeUndefined()

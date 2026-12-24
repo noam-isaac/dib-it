@@ -12,14 +12,16 @@ const feedDay = (value: string | undefined) => {
   return date?.isValid() ? date.format("YYYY-MM-DD") : undefined
 }
 
-/** The semester running on this date, otherwise the next one. The feed's own value is used only when no dates apply. */
+/** The semester running on this date, otherwise the next one. Once the dates run out, the latest semester known. */
 export const findCurrentSemester = (info: GeneralInfo, date: Date) => {
   const today = jerusalemDay(date)
-  const [current] = Object.entries(info.semesters ?? {}).flatMap(([semester, dates]) => {
+  const dated = Object.entries(info.semesters ?? {}).flatMap(([semester, dates]) => {
     const start = feedDay(dates.startDate), end = feedDay(dates.endDate)
-    return start && end && start <= end && today <= end ? [{ semester, start }] : []
+    return start && end && start <= end ? [{ semester, start, end }] : []
   }).sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0)
-  return current?.semester ?? info.currentSemester
+  // The feed's own value is maintained by hand, so it can be older than the last dated semester.
+  return dated.find(({ end }) => today <= end)?.semester
+    ?? [dated.at(-1)?.semester, info.currentSemester].filter(semester => semester !== undefined).sort().at(-1)
 }
 
 /** The current semester may still be ahead, between semesters. Without a start date, assume that it has begun. */

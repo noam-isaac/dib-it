@@ -49,7 +49,7 @@ try {
     ["last day", "2027-01-18T21:30:00Z", "תשפ״ז א'"],
     ["next day in Jerusalem only", "2027-01-18T22:30:00Z", "תשפ״ז ב'"],
     ["summer break", "2026-08-15T10:00:00Z", "תשפ״ז א'"],
-    ["no later dates", "2027-07-15T10:00:00Z", "תשפ״ו א'"],
+    ["no later dates", "2027-07-15T10:00:00Z", "תשפ״ז ב'"],
   ]) {
     const { page, errors, semester, stored } = await open(now)
     assert.equal(semester, expected, name)
