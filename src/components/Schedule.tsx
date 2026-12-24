@@ -1,5 +1,5 @@
 import { booleanSchema } from "../schemas"
-import { type Ref } from "react"
+import { type CSSProperties, type Ref } from "react"
 import { selectedGroups, selectedCatalogConflicts } from "../catalog"
 import { useColorScheme } from "@mantine/hooks"
 import {
@@ -8,6 +8,7 @@ import {
   ScheduleTheme,
   ScheduleView,
   createTheme,
+  themes as baseThemes,
 } from "react-schedule-view/dist/index"
 import { useCourseInfo } from "../CourseInfoContext"
 import { useLocalStorage } from "../hooks"
@@ -24,59 +25,42 @@ interface CourseEvent extends CalendarEvent {
   loud: boolean
 }
 
-/** Considered courses are hollow and dashed. An outline does not move the text, and it stays above the tile's own colors. */
-const tileStyle = (event: CalendarEvent) => {
-  const { color, considering, loud } = event as CourseEvent
-  return {
-    ...considering ? { backgroundColor: "transparent", border: `1.5px dashed ${color}`,
-      color: `color-mix(in srgb, ${color} 60%, var(--mantine-color-text))` } : {},
-    ...loud ? { outline: "3px solid var(--mantine-color-red-7)", outlineOffset: -3 } : {},
-  }
-}
-const base = createTheme("apple", {})
-const google = createTheme("google", {})
-const AppleTile = base.customTileComponent!
-const Tile = ({ event, darkMode }: { event: CalendarEvent; darkMode?: boolean }) => (event as CourseEvent).considering
-  ? <div style={{ height: "100%", padding: 5, overflow: "auto" }}>
-      {/* The stylesheet hides the first line of every tile, which is the hour in the library's own tiles. */}
-      <div />
-      <div style={{ fontWeight: "bold", fontSize: "0.8rem", lineHeight: 1.2 }}>{event.title}</div>
-      <div style={{ fontSize: "0.8rem", marginTop: "0.25rem" }}>{event.description}</div>
-    </div>
-  : <AppleTile event={event} darkMode={darkMode ?? false} />
-// The library types a partial theme as if functions and components could be partial too.
-const appleCourses = {
-  customTileComponent: Tile as object,
-  style: { eventTiles: (event: CalendarEvent) => ({ ...base.style?.eventTiles as object, ...tileStyle(event) }) },
-}
-const googleCourses = {
-  style: { eventTiles: (event: CalendarEvent, theme: ScheduleTheme) => ({
-    ...(google.style?.eventTiles as (event: CalendarEvent, theme: ScheduleTheme) => object)(event, theme), ...tileStyle(event) }) },
-}
+/** Considered courses are dashed outlines. An outline marks the clash, because it stays above the tile's own colors. */
+const tileStyle = (name: "google" | "apple") => ({
+  eventTiles: (event: CalendarEvent, theme: ScheduleTheme): CSSProperties => {
+    const { color, considering, loud } = event as CourseEvent
+    const base = baseThemes[name].style?.eventTiles
+    return {
+      ...typeof base === "function" ? base(event, theme) : base,
+      ...considering ? { border: `1.5px dashed ${color}`, backgroundColor: "transparent", color: "var(--mantine-color-text)" } : {},
+      ...loud ? { outline: "3px solid var(--mantine-color-red-7)", outlineOffset: -3 } : {},
+    }
+  },
+})
 
 const googleWideScheduleTheme = createTheme("google", {
-  ...googleCourses,
+  style: tileStyle("google"),
   hourHeight: "var(--schedule-hour-height, 85px)",
   minorGridlinesPerHour: 1,
   timeFormatter: (hour: number) => hour.toString() + ":00",
 })
 
 const googleCompactScheduleTheme = createTheme("google", {
-  ...googleCourses,
+  style: tileStyle("google"),
   hourHeight: "var(--schedule-hour-height, 65px)",
   minorGridlinesPerHour: 1,
   timeFormatter: (hour: number) => hour.toString() + ":00",
 })
 
 const wideScheduleTheme = createTheme("apple", {
-  ...appleCourses,
+  style: tileStyle("apple"),
   hourHeight: "var(--schedule-hour-height, 85px)",
   minorGridlinesPerHour: 1,
   timeFormatter: (hour: number) => hour.toString() + ":00",
 })
 
 const compactScheduleTheme = createTheme("apple", {
-  ...appleCourses,
+  style: tileStyle("apple"),
   hourHeight: "var(--schedule-hour-height, 65px)",
   minorGridlinesPerHour: 1,
   timeFormatter: (hour: number) => hour.toString() + ":00",

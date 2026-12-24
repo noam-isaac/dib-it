@@ -6,8 +6,7 @@ import ExamSearch from "./ExamSearch"
 import ExamDataNotice from "./ExamDataNotice"
 import { collectExams, type CourseExam } from "../exams"
 import { useCourseInfo } from "../CourseInfoContext"
-import { consideredCourses, settledCourses, isConsidered, sureCourses } from "../considering"
-import { compareExams, examPairsForDisplay, planSemester } from "../planFit"
+import { isConsidered, sureCourses } from "../considering"
 import { useDibIt } from "../models"
 import { MILLISECONDS_IN_DAY, getColor } from "../utilities"
 
@@ -32,7 +31,7 @@ const stringifyDate = (d: Date) => {
   return d.getDate() + "/" + (d.getMonth() + 1)
 }
 
-/** Loud when a sure exam shares its day, and loudest between two sure exams. */
+/** The frame of a day with several exams: loudest between two sure ones, quiet when none of them is sure. */
 const dayBorder = (exams: CourseExam[]) => {
   const sure = exams.filter(exam => !isConsidered(exam.course)).length
   return sure > 1 ? "3px solid red" : sure === 1 ? "2px dashed red" : "1.5px dashed var(--mantine-color-dimmed)"
@@ -56,13 +55,8 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
   const lastExam =
     examDates[examDates.length - 1]?.date
 
-  // Gaps are between exams the student will surely sit. Each considered course is measured against them on its own.
-  const strip = collectExams(settledCourses(currentCourses), courseInfo)
-  const sure = planSemester(dibIt.semester ?? "", courseInfo, sureCourses(currentCourses))
-  const consideredGaps = consideredCourses(currentCourses).flatMap(course => {
-    const pair = examPairsForDisplay(compareExams({ id: course.id, annual: [] }, sure)).find(pair => pair.impact === 3)
-    return pair ? [{ course, pair }] : []
-  }).sort((a, b) => b.pair.days - a.pair.days)
+  // Gaps are between exams the student will surely sit.
+  const sureExams = collectExams(sureCourses(currentCourses), courseInfo)
 
   if (!firstExam) {
     return <><ExamDataNotice courses={currentCourses} /><Text c="dimmed" my="md">אין מבחנים להצגה. בחרו קבוצות לימוד בקורסים שבמערכת.</Text></>
@@ -96,9 +90,9 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
             {type && ` · ${type}`}
           </p>
         ))}
-        <h3 style={{ marginTop: 10, marginBottom: 10 }}>הפרשי ימים</h3>
+        {sureExams.length > 0 && <h3 style={{ marginTop: 10, marginBottom: 10 }}>הפרשי ימים</h3>}
         <div dir="ltr" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {strip.map(({ id, course, date }, index) => (
+          {sureExams.map(({ id, course, date }, index) => (
             <div key={id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
               {index > 0 && <span>→</span>}
               <Tooltip label={courseInfo[course.id]?.name}>
@@ -115,7 +109,7 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
                     ? stringifyDate(date)
                     : Math.round(
                         (date.getTime() -
-                          (strip[index - 1]?.date.getTime() ??
+                          (sureExams[index - 1]?.date.getTime() ??
                             date.getTime())) /
                           MILLISECONDS_IN_DAY,
                       )}
@@ -124,16 +118,6 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
             </div>
           ))}
         </div>
-        {consideredGaps.length > 0 && <>
-          <h3 style={{ marginTop: 10 }}>קורסים בשיקול</h3>
-          <Text size="sm" c="dimmed">המרווח בין מועד א' של כל קורס למועד א' הקרוב ביותר בקורס בטוח</Text>
-          {consideredGaps.map(({ course, pair: { days, name } }) => (
-            <p key={course.id}>
-              <span style={{ color: getColor(course) }}>{courseInfo[course.id]?.name}</span>:{" "}
-              {days === 0 ? <b>באותו יום כמו {name}</b> : `${days === 1 ? "יום" : `${days} ימים`} מ${name}`}
-            </p>
-          ))}
-        </>}
       </div>
       <Calendar
         key={firstExam.getTime()}

@@ -9,6 +9,8 @@ const Note = ({ severe, children }: { severe: boolean; children: ReactNode }) =>
   </div>
 )
 
+const sitting = (moed: string) => moed ? `מועד ${moed}'` : "המבחן"
+
 /** Red: one of the courses has to go. Yellow: changing a group solves it. */
 const ClashNotes = ({ clashes: { hours, examPairs }, courseName }: { clashes: CourseClashes; courseName: (id: string) => string }) => {
   const names = hours?.courses.map(courseName).join(", ")
@@ -18,7 +20,9 @@ const ClashNotes = ({ clashes: { hours, examPairs }, courseName }: { clashes: Co
         : names ? `חופף ל${names} בכל בחירת קבוצות` : "אין בחירת קבוצות שמשלבת את הקורס עם כל השאר"}
     </Note>}
     {examPairs.map(({ own, exam, name }) => (
-      <Note key={exam.id} severe>מועד א' באותו יום כמו {name} ({own.date.getDate()}.{own.date.getMonth() + 1})</Note>
+      <Note key={own.id + exam.id} severe>
+        {sitting(own.moed)} {own.key === exam.key ? "באותו יום" : "בימים חופפים"} עם {sitting(exam.moed)} של {name} ({own.date.getDate()}.{own.date.getMonth() + 1})
+      </Note>
     ))}
   </>
 }

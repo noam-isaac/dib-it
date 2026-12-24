@@ -2,7 +2,7 @@ import type { CatalogCourse, CatalogCourses } from "./catalog"
 import { selectedGroups } from "./catalog"
 import { consideredCourses, isConsidered, sureCourses } from "./considering"
 import type { DibItCourse } from "./models"
-import { anyOverlap, compareExams, groupSlots, groupType, lessonFit, planSemester, type ExamPair } from "./planFit"
+import { compareExams, groupType, lessonFit, planSemester, type ExamPair } from "./planFit"
 
 /** What stands between one scheduled course and the courses the student is sure about. */
 export interface CourseClashes {
@@ -11,15 +11,13 @@ export interface CourseClashes {
    * Without names, the course fits beside each sure course but not beside all of them.
    */
   hours: { kind: "always" | "change"; courses: string[] } | undefined
-  /** First sittings on the day of a sure course's first sitting. */
+  /** Sittings on the day of a sure course's exam, where at least one of the two is a first sitting. */
   examPairs: ExamPair[]
-  /** The course's own groups that overlap the chosen groups of sure courses. Empty when no choice of groups would help. */
-  groups: Record<string, string[]>
   /** For a considered course: the other considered courses that cannot be taken with it. */
   considered: string[]
 }
 
-const sameDay = (pair: ExamPair) => pair.days === 0 && pair.impact === 3
+const sameDay = (pair: ExamPair) => pair.days === 0 && pair.impact >= 2
 
 /** The catalog as if the chosen groups were final. A lesson type without a choice stays open. */
 const withChosenGroups = (course: DibItCourse, info: CatalogCourse): CatalogCourse => {
@@ -28,17 +26,14 @@ const withChosenGroups = (course: DibItCourse, info: CatalogCourse): CatalogCour
   return { ...info, groups: new Map([...info.groups].filter(([, group]) => chosen.includes(group) || !types.has(groupType(group)))) }
 }
 
-/** Groups that overlap a sure course: every chosen one, and the others only while their lesson type has no free choice yet. */
-const groupClashes = (semester: string, info: CatalogCourse | undefined, course: DibItCourse, sure: DibItCourse[], catalog: CatalogCourses) => {
-  const busy = sure.filter(other => other.id !== course.id).map(other => ({ id: other.id,
-    slots: selectedGroups(other, catalog[other.id]).flatMap(group => groupSlots(other.id, semester, group).slots) }))
-  const groups = [...info?.groups.values() ?? []].map(group => ({
-    id: group.group, type: groupType(group), chosen: !!course.groups?.includes(group.group),
-    others: busy.filter(({ slots }) => anyOverlap(groupSlots(course.id, semester, group).slots, slots)).map(({ id }) => id),
-  }))
-  const settled = new Set(groups.filter(group => group.chosen && !group.others.length).map(({ type }) => type))
-  return Object.fromEntries(groups.filter(group => group.others.length && (group.chosen || !settled.has(group.type)))
-    .map(({ id, others }) => [id, others]))
+export const hasClash = (clashes: CourseClashes | undefined): clashes is CourseClashes =>
+  !!clashes && (!!clashes.hours || clashes.examPairs.length > 0)
+
+/** The sure course in the way, when there is exactly one. */
+export const singleClash = ({ hours, examPairs }: CourseClashes) => {
+  const ids = new Set([...hours?.courses ?? [], ...examPairs.map(pair => pair.exam.course.id)])
+  // Hours without a name are blocked by several courses together.
+  return ids.size === 1 && hours?.courses.length !== 0 ? [...ids][0] : undefined
 }
 
 /**
@@ -66,7 +61,6 @@ export const scheduleClashes = (semester: string, catalog: CatalogCourses, cours
     return [id, {
       hours: always ?? hoursWith("change", planSemester(semester, { ...chosen, [id]: info }, sure)),
       examPairs: compareExams(candidate, plan).issues.filter(sameDay),
-      groups: always ? {} : groupClashes(semester, info, course, sure, catalog),
       considered: !isConsidered(course) ? [] : single.filter(other => other.id !== id && info
         && (lessonFit(candidate, other.plan).status === "clash" || compareExams(candidate, other.plan).issues.some(sameDay)))
         .map(other => other.id),

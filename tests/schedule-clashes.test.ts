@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { applyAnnualChanges } from "../src/annualCourses"
 import { importSemesterCourses } from "../src/catalog"
-import { setConsidered, settledCourses } from "../src/considering"
+import { moveCourse, setConsidered } from "../src/considering"
 import type { DibIt } from "../src/models"
-import { scheduleClashes } from "../src/scheduleClashes"
+import { hasClash, scheduleClashes, singleClash } from "../src/scheduleClashes"
 
 const group = (id: string, type: string, day: string, time: string) =>
   ({ group: id, lecturer: "", lessons: [{ day, time, type, building: "", room: "" }] })
@@ -16,12 +16,16 @@ const catalog = importSemesterCourses("2027a", {
   flexible: { name: "גמיש", exams: exams("12/02/2027", "12/03/2027"),
     groups: [group("01", "שיעור", "ב", "10:00-12:00"), group("02", "שיעור", "ד", "10:00-12:00")] },
   needsChange: { name: "דורש החלפה", exams: exams("14/02/2027", "14/03/2027"), groups: [group("01", "שיעור", "ב", "10:00-12:00")] },
+  between1: { name: "צד א", groups: [group("01", "שיעור", "ו", "08:00-10:00")] },
+  between2: { name: "צד ב", groups: [group("01", "שיעור", "ו", "10:00-12:00")] },
+  between: { name: "באמצע", groups: [group("01", "שיעור", "ו", "09:00-10:00"), group("02", "שיעור", "ו", "10:00-11:00")] },
   sameExam: { name: "מבחן", exams: exams("01/02/2027", "20/03/2027"), groups: [group("01", "שיעור", "ה", "10:00-12:00")] },
+  bothSecond: { name: "מועדי ב", exams: exams("25/02/2027", "01/03/2027"), groups: [group("01", "שיעור", "ו", "10:00-12:00")] },
   secondExam: { name: "מועד שני", exams: exams("25/02/2027", "01/02/2027"), groups: [group("01", "שיעור", "ה", "14:00-16:00")] },
 })
 const core = { id: "core", groups: ["01", "02"] }
 const clashes = (...courses: { id: string; groups?: string[]; considering?: boolean }[]) => scheduleClashes("2027a", catalog, courses)
-const quiet = { hours: undefined, examPairs: [], groups: {}, considered: [] }
+const quiet = { hours: undefined, examPairs: [], considered: [] }
 
 describe("schedule clashes", () => {
   test("two sure courses that never fit are both loud", () => {
@@ -39,18 +43,39 @@ describe("schedule clashes", () => {
     expect(result.blocked).toEqual({ ...quiet, considered: ["alsoBlocked"] })
     expect(result.alsoBlocked).toEqual({ ...quiet, considered: ["blocked"] })
   })
-  test("an avoidable clash points at the chosen group, and settles once a free one is chosen", () => {
-    expect(clashes(core, { id: "flexible", groups: ["01"] }).flexible).toEqual({ ...quiet, groups: { "01": ["core"] } })
-    expect(clashes(core, { id: "flexible" }).flexible).toEqual({ ...quiet, groups: { "01": ["core"] } })
-    expect(clashes(core, { id: "flexible", groups: ["02"] }).flexible).toEqual(quiet)
+  test("a clash that another group of the same course avoids is not reported", () => {
+    expect(clashes(core, { id: "flexible", groups: ["01"] })).toEqual({ core: quiet, flexible: quiet })
   })
   test("a course that fits only after a sure course changes its group names that course", () => {
     expect(clashes(core, { id: "needsChange", considering: true }).needsChange!.hours).toEqual({ kind: "change", courses: ["core"] })
     expect(clashes({ ...core, groups: ["01", "03"] }, { id: "needsChange", considering: true }).needsChange).toEqual(quiet)
   })
-  test("only first sittings on one day are an exam alert", () => {
-    expect(clashes(core, { id: "sameExam", considering: true }).sameExam!.examPairs.map(pair => pair.exam.course.id)).toEqual(["core"])
-    expect(clashes(core, { id: "secondExam" }).secondExam).toEqual(quiet)
+  test("one day with a first sitting is an exam clash, whichever course it belongs to", () => {
+    const pairs = (result: ReturnType<typeof clashes>, id: string) => result[id]!.examPairs.map(({ own, exam }) => [own.moed, exam.moed, exam.course.id])
+    expect(pairs(clashes(core, { id: "sameExam", considering: true }), "sameExam")).toEqual([["א", "א", "core"]])
+    const sure = clashes(core, { id: "secondExam" })
+    expect(pairs(sure, "secondExam")).toEqual([["ב", "א", "core"]])
+    expect(pairs(sure, "core")).toEqual([["א", "ב", "secondExam"]])
+    const considered = clashes(core, { id: "secondExam", considering: true })
+    expect(considered.core).toEqual(quiet)
+    expect(hasClash(considered.secondExam)).toBe(true)
+  })
+  test("two second sittings on one day are not reported", () => {
+    expect(clashes(core, { id: "bothSecond" })).toEqual({ core: quiet, bothSecond: quiet })
+  })
+  test("two considered courses with exams on one day get only the quiet line", () => {
+    const result = clashes({ id: "sameExam", considering: true }, { id: "secondExam", considering: true })
+    expect(result).toEqual({ sameExam: { ...quiet, considered: ["secondExam"] }, secondExam: { ...quiet, considered: ["sameExam"] } })
+  })
+  test("names the course in the way only when it is the only one", () => {
+    const single = (...courses: Parameters<typeof clashes>) => singleClash(clashes(...courses).blocked!)
+    expect(single(core, { id: "blocked" })).toBe("core")
+    expect(single(core, { id: "alsoBlocked" }, { id: "blocked" })).toBeUndefined()
+    // Blocked by the two together, although it fits beside each of them.
+    const crowded = clashes({ id: "between1" }, { id: "between2" }, { id: "between" }).between!
+    expect(crowded.hours).toEqual({ kind: "always", courses: [] })
+    expect(hasClash(crowded)).toBe(true)
+    expect(singleClash(crowded)).toBeUndefined()
   })
   test("a course missing from the catalog says nothing", () => {
     expect(clashes(core, { id: "missing", considering: true })).toEqual({ core: quiet, missing: quiet })
@@ -71,9 +96,12 @@ describe("considering mark", () => {
       [{ semester: "2027a", id: "yearly", groups: ["01"], changedGroups: ["01"] }], {})
     expect(courses["2027b"]).toEqual([{ id: "yearly", groups: ["01"], considering: true }])
   })
-  test("exports use the sure courses, or everything while nothing is sure", () => {
-    const considered = { id: "blocked", considering: true }
-    expect(settledCourses([core, considered])).toEqual([core])
-    expect(settledCourses([considered])).toEqual([considered])
+  test("arrows pass the next course of the same group and stop at its ends", () => {
+    const courses = [{ id: "a" }, { id: "x", considering: true }, { id: "b" }, { id: "y", considering: true }]
+    const ids = (id: string, step: 1 | -1) => moveCourse(courses, id, step).map(course => course.id).join("")
+    expect([ids("a", 1), ids("b", -1), ids("x", 1), ids("y", -1)]).toEqual(["bxay", "bxay", "aybx", "aybx"])
+    expect(moveCourse(courses, "b", 1)).toBe(courses)
+    expect(moveCourse(courses, "x", -1)).toBe(courses)
+    expect(moveCourse(courses, "missing", 1)).toBe(courses)
   })
 })

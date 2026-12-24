@@ -1,6 +1,7 @@
 import { importCatalogs } from "./catalog-fixtures"
 import { expect, test } from "bun:test"
 import { annualGroupIds } from "../src/annualCourses"
+import { removeCourse, setConsidered } from "../src/considering"
 import { activePlanView, normalizePlans, updateActivePlan } from "../src/plans"
 import type { DibIt } from "../src/models"
 import catalogs from "./fixtures/annual-catalogs-2026.json"
@@ -92,4 +93,24 @@ test("late catalog reconciliation preserves selections already saved in either s
   expect(result["2026b"][0].groups).toEqual(["01", "03"])
   const reconciled = updateCourses(result, { semester: "2026b", courses: result }, mixed)!
   expect(reconciled["2026a"][0].groups).toEqual([])
+})
+
+test("adding, marking and removing an annual course is one decision in both semesters", () => {
+  const id = "10313103"
+  const step = (previous: DibIt["courses"], change: (view: DibIt) => DibIt) =>
+    updateCourses(previous, change({ semester: "2026a", courses: previous }), catalogs)!
+  const added = step({}, view => ({ ...view, courses: { "2026a": [{ id, considering: true }] } }))
+  expect(added["2026b"]).toEqual([{ id, groups: [], considering: true }])
+  const sure = step(added, view => setConsidered(view, "2026a", id, false))
+  expect(Object.values(sure).flat().some(course => "considering" in course)).toBe(false)
+  expect(Object.values(step(sure, view => removeCourse(view, "2026a", id))).flat()).toEqual([])
+})
+
+test("undoing an addition keeps what the other semester already had", () => {
+  const id = "mixed"
+  const groups = [["01", "שנתי"], ["03", "תרגיל"]].map(([group, type]) => ({ group, lessons: [{ day: "א", time: "10:00-12:00", type }] }))
+  const customCourses = { custom: { [id]: { name: "Mixed", groups } } }
+  const before = { "2026a": [], "2026b": [{ id, groups: ["03"] }] }
+  const added = updateCourses(before, { semester: "2026a", customCourses, courses: { ...before, "2026a": [{ id }] } }, {})!
+  expect(updateCourses(added, removeCourse({ semester: "2026a", customCourses, courses: added }, "2026a", id), {})).toEqual(before)
 })

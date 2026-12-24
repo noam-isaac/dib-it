@@ -137,11 +137,7 @@ const PlanCourseRow = ({
           <Button variant="default" size="xs" leftSection={<i className="fa-solid fa-plus" aria-hidden="true" />} onClick={() => onAdd(false)}>
             הוספה
           </Button>
-          <Tooltip label="שמירה במערכת בשיקול">
-            <Button variant="default" size="xs" px={8} aria-label="שמירה במערכת בשיקול" onClick={() => onAdd(true)}>
-              <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
-            </Button>
-          </Tooltip>
+          <Button variant="default" size="xs" onClick={() => onAdd(true)}>לשיקול</Button>
         </Button.Group>
       )}{" "}
       {!info && (
@@ -150,7 +146,7 @@ const PlanCourseRow = ({
         </Badge>
       )}{" "}
       {considering && (
-        <Badge className="plan-badge" variant="default" style={{ borderStyle: "dashed" }} leftSection={<i className="fa-solid fa-scale-balanced" aria-hidden="true" />}>
+        <Badge className="plan-badge" variant="default" style={{ borderStyle: "dashed" }}>
           בשיקול
         </Badge>
       )}{" "}

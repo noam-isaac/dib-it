@@ -81,7 +81,7 @@ try {
     assert.equal(await details("10000002", "מועדי א' וב' באותו יום"), "1.2.2027: מועד ב' של קורס זה, מועד א' של קורס במערכת",
       "the mixed pair has its own details")
     assert.equal(await details("10000002", "12 ימים בין מועדי א'"), "מועד א' (20.1.2027) — 12 ימים מקורס במערכת, מועד א' (1.2.2027)")
-    assert.equal(clash.replace(/\s+/g, " ").trim(), "קורס חופף (10000002) הוספה חסרות דרישות קדם חפיפת שעות מועדי א' וב' באותו יום 12 ימים בין מועדי א'", "the distance between first sittings has a badge of its own")
+    assert.equal(clash.replace(/\s+/g, " ").trim(), "קורס חופף (10000002) הוספה לשיקול חסרות דרישות קדם חפיפת שעות מועדי א' וב' באותו יום 12 ימים בין מועדי א'", "the distance between first sittings has a badge of its own")
     assert.equal(await row("10000002").locator(".mantine-Badge-root").count(), 4, "one badge for each kind of problem and the distance")
     const clockLabels = id => row(id).locator(".plan-badge:has(.fa-clock)").allTextContents()
     assert.deepEqual(await clockLabels("10000002"), ["מועדי א' וב' באותו יום", "12 ימים בין מועדי א'"])
@@ -109,7 +109,7 @@ try {
     assert.equal(await row("10000003").locator(".mantine-Badge-root").count(), 1)
 
     // A course that was taken keeps its checks, because it can be taken again. Further exam conflicts are counted on the badge.
-    assert.equal((await row("10000013").innerText()).replace(/\s+/g, " ").trim(), "קורס שנלקח (10000013) הוספה נלקח בסמסטר 2026ב' חפיפת שעות מועדי א' באותו יום +1")
+    assert.equal((await row("10000013").innerText()).replace(/\s+/g, " ").trim(), "קורס שנלקח (10000013) הוספה לשיקול נלקח בסמסטר 2026ב' חפיפת שעות מועדי א' באותו יום +1")
     assert.equal((await details("10000013", "מועדי א' באותו יום +1")).split("\n").length, 2, "the count matches the details")
     assert.equal(await row("10000013").getByRole("button", { name: "הוספה" }).count(), 1)
     const marked = (id, text) => row(id).getByText(text, { exact: true }).evaluate(element => !!element.closest(".plan-badge")?.querySelector(".fa-chevron-down") || getComputedStyle(element).textDecorationLine === "underline")
@@ -123,7 +123,7 @@ try {
     assert.equal(await row("10000005").getByRole("button", { name: "הוספה" }).count(), 0)
 
     const free = await row("10000003").innerText()
-    assert.equal(free.replace(/\s+/g, " ").trim(), "קורס פנוי (10000003) הוספה 4 ימים בין מועדי א'", "a four-day first-sitting warning shows the gap")
+    assert.equal(free.replace(/\s+/g, " ").trim(), "קורס פנוי (10000003) הוספה לשיקול 4 ימים בין מועדי א'", "a four-day first-sitting warning shows the gap")
     assert.match(await details("10000003", "4 ימים בין מועדי א'"),
       /מועד א' \(5\.2\.2027\) — 4 ימים מקורס במערכת, מועד א' \(1\.2\.2027\)/, "the gap names the course it is measured from")
 
@@ -160,7 +160,7 @@ try {
     // Keyboard and touch users can open the same details.
     await row("10000002").getByRole("button", { name: "הוספה" }).focus()
     await page.keyboard.press("Tab")
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "שמירה במערכת בשיקול")
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "לשיקול")
     await page.keyboard.press("Tab")
     await page.getByRole("tooltip").filter({ hasText: "לפי הקורסים שרשומים" }).waitFor()
     await page.keyboard.press("Tab")

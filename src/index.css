@@ -60,6 +60,13 @@ body,
   display: none;
 }
 
+/* A considered course is only an outline: drop the fill that the Apple theme draws inside its tile. */
+#schedule-container [style*="dashed"] > div {
+  color: inherit !important;
+  background: none !important;
+  border: none !important;
+}
+
 @media (prefers-color-scheme: dark) {
   body,
   #root {
@@ -159,7 +166,8 @@ body,
     opacity: 1 !important;
   }
 
-  .schedule[data-theme="apple"] #schedule-container * {
+  .schedule[data-theme="apple"] #schedule-container *,
+  #schedule-container [style*="dashed"] {
     color: #222 !important;
   }
 
@@ -289,14 +297,6 @@ body,
   border-radius: 6px;
   font-size: 13px;
   line-height: 1.4;
-}
-.group-clash { margin-inline-start: 6px; font-size: 12px; opacity: 0.8; }
-.group-clash.chosen {
-  padding: 0 6px;
-  border-radius: 6px;
-  color: white;
-  background: var(--mantine-color-red-9);
-  opacity: 1;
 }
 
 /* Study plan */

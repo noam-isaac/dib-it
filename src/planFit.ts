@@ -78,7 +78,7 @@ export interface ExamPair {
   impact: ExamImpact
 }
 
-export const groupSlots = (courseId: string, semester: string, group?: CatalogGroup) => {
+const groupSlots = (courseId: string, semester: string, group?: CatalogGroup) => {
   const lessons = group?.status === "ready" ? group.data.lessons ?? [] : []
   const slots = lessons.flatMap((lesson): LessonSlot[] => {
     const times = lesson.time?.split("-") ?? []
@@ -92,7 +92,7 @@ export const groupSlots = (courseId: string, semester: string, group?: CatalogGr
 const overlap = (a: LessonSlot, b: LessonSlot) =>
   a.semester === b.semester && a.day === b.day && a.start < b.end && b.start < a.end
 
-export const anyOverlap = (a: readonly LessonSlot[], b: readonly LessonSlot[]) =>
+const anyOverlap = (a: readonly LessonSlot[], b: readonly LessonSlot[]) =>
   a.some(slot => b.some(other => overlap(slot, other)))
 
 /** One choice for every lesson type (lecture, tutorial, ...), without groups that meet at the same hours. */
