@@ -16,6 +16,8 @@ export const SEMESTERS_TO_HEBREW: Record<string, string> = {
   b: "ב'",
 }
 
+export const semesterName = (semester: string) => `סמסטר ${SEMESTERS_TO_HEBREW[semester[4] ?? ""] ?? ""}`
+
 export const getColor = (course: DibItCourse): string => {
   return course.color ?? getDefaultColor(course)
 }
@@ -23,6 +25,9 @@ export const getColor = (course: DibItCourse): string => {
 export const getDefaultColor = (course: DibItCourse): string => {
   return hash.hex(course.id)
 }
+
+/** A thin line needs more contrast than a fill: mixing in the text color keeps it visible on light, dark and printed pages. */
+export const getOutlineColor = (course: DibItCourse) => `color-mix(in srgb, ${getColor(course)} 55%, currentColor)`
 
 export const downloadFile = (filename: string, contents: string) => {
   const element = document.getElementById("download") as HTMLAnchorElement

@@ -5,7 +5,7 @@ import { createServer } from "vite"
 const lesson = (group, type, day, time) => ({ group, lecturer: "", lessons: [{ day, time, type, building: "", room: "" }] })
 const exams = (first, second) => [["א", first], ["ב", second]].map(([moed, date]) => ({ moed, date, hour: "09:00", type: "בחינה סופית" }))
 const CORE = "10000001", OTHER = "10000002", BLOCKED = "10000003", SECOND_EXAM = "10000004", ELECTIVE = "10000005",
-  RIVAL = "10000006", CHANGE = "10000007", YEARLY = "10000008", TWICE = "10000009"
+  RIVAL = "10000006", CHANGE = "10000007", YEARLY = "10000008", TWICE = "10000009", SPRING = "10000010"
 const catalog = {
   [CORE]: { name: "קורס ליבה", exams: exams("07/03/2027", "02/04/2027"),
     groups: [lesson("01", "שיעור", "א", "10:00-12:00"), lesson("02", "תרגיל", "ב", "10:00-11:00"), lesson("03", "תרגיל", "ג", "10:00-11:00")] },
@@ -18,6 +18,8 @@ const catalog = {
   [YEARLY]: { name: "קורס שנתי", exams: [], groups: [lesson("01", "שיעור", "א", "10:00-12:00")] },
   [TWICE]: { name: "קורס עם שתי התנגשויות", exams: exams("20/01/2027", "12/03/2027"), groups: [lesson("01", "שיעור", "א", "11:00-12:00")] },
 }
+const spring = { [YEARLY]: catalog[YEARLY],
+  [SPRING]: { name: "קורס אביב", exams: exams("20/06/2027", "20/07/2027"), groups: [lesson("01", "שיעור", "א", "11:00-13:00")] } }
 const annual = { version: 1, years: { "2027": {
   source: "https://www.ims.tau.ac.il/Tal/KR/Search_P.aspx", filter: "ckSem=0", verifiedAt: "2026-12-01",
   groups: { [YEARLY]: ["01"] }, exams: { [YEARLY]: { verifiedAt: "2026-12-01T00:00:00Z", groups: { "01": [] } } },
@@ -28,7 +30,7 @@ let browser
 try {
   await server.listen()
   browser = await chromium.launch()
-  const open = async (courses, { width = 1280, tab = "schedule", theme = "apple", colorScheme = "light" } = {}) => {
+  const open = async (courses, { width = 1280, tab = "schedule", theme = "apple", colorScheme = "light", next = [] } = {}) => {
     const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme })
     page.setDefaultTimeout(10000)
     const errors = []
@@ -43,12 +45,12 @@ try {
         : filename === "annual-groups.json" ? annual
         : filename === "plans-2027.json" ? { "פקולטה": { "תוכנית": { "בחירה": { count: 1, courses: Object.fromEntries(Object.keys(catalog).map(id => [id, { id }])) } } } }
         : filename === "courses.json" ? Object.fromEntries(Object.entries(catalog).map(([id, { name }]) => [id, { name, semesters: ["2027a", "2027b"] }]))
-        : filename === "courses-2027a.json" ? catalog : filename === "courses-2027b.json" ? { [YEARLY]: catalog[YEARLY] } : {} })
+        : filename === "courses-2027a.json" ? catalog : filename === "courses-2027b.json" ? spring : {} })
     })
     await page.addInitScript(workspace => {
       localStorage.setItem("Dib It Fork Intro Seen", "true")
       if (!localStorage.getItem("Dib It")) localStorage.setItem("Dib It", workspace)
-    }, JSON.stringify({ semester: "2027a", tab, theme, degreeStartYear: "2027", school: "פקולטה", studyPlan: "תוכנית", courses: { "2027a": courses } }))
+    }, JSON.stringify({ semester: "2027a", tab, theme, degreeStartYear: "2027", school: "פקולטה", studyPlan: "תוכנית", courses: { "2027a": courses, "2027b": next } }))
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
     await page.locator("#course-list[aria-busy=false]").waitFor()
     if (courses.length) await page.locator(`#course-${courses[0].id}`).waitFor()
@@ -94,6 +96,9 @@ try {
 
     await consider(ELECTIVE)
     await card(ELECTIVE).getByText("בשיקול", { exact: true }).waitFor()
+    // The card moves and its button is replaced, but keyboard focus stays with the course.
+    const focused = () => page.evaluate(() => [document.activeElement.closest(".card")?.id, document.activeElement.textContent])
+    assert.deepEqual(await focused(), [`course-${ELECTIVE}`, "סימון כבטוח"])
     assert.deepEqual(await savedMarks(), [CORE, `${ELECTIVE}?`, OTHER], "the saved order does not change")
     assert.deepEqual(await shown(), [CORE, OTHER, "בשיקול (1)", ELECTIVE])
     assert.equal(await card(ELECTIVE).getByRole("link").count(), 0, "a considered card is compact")
@@ -107,8 +112,10 @@ try {
     assert.deepEqual(await shown(), [OTHER, CORE, "בשיקול (1)", ELECTIVE])
     await card(CORE).getByRole("button", { name: "הזזת הקורס למעלה" }).click()
 
-    await decide(ELECTIVE)
+    await card(ELECTIVE).getByRole("button", { name: "סימון כבטוח", exact: true }).focus()
+    await page.keyboard.press("Enter")
     await card(ELECTIVE).getByRole("button", { name: "לשיקול", exact: true }).waitFor()
+    assert.deepEqual(await focused(), [`course-${ELECTIVE}`, "לשיקול"])
     assert.deepEqual(await saved(), before, "deciding leaves no trace of the mark")
     assert.deepEqual(await shown(), [CORE, ELECTIVE, OTHER])
     await finish()
@@ -124,6 +131,7 @@ try {
     await press("סימון בשיקול")
     await alert.waitFor({ state: "detached" })
     assert.deepEqual(await savedMarks(), [CORE, OTHER, `${BLOCKED}?`])
+    assert.equal(await page.evaluate(() => document.activeElement.id), "course-list", "focus stays near the cards when the alert closes")
     assert.deepEqual([await notes(card(CORE)), await notes(card(BLOCKED))], [[], [redHours("קורס ליבה")]], "only the considered card is red")
     await card(BLOCKED).getByRole("button", { name: "הסרת הקורס" }).click()
 
@@ -253,6 +261,18 @@ try {
     await finish()
   }
 
+  const otherSemester = async () => {
+    const { savedMarks, notes, alert, card, add, finish } = await open([sure(OTHER, "01")], { next: [sure(SPRING, "01")] })
+    await add(YEARLY)
+    await alert.waitFor()
+    assert.deepEqual(await notes(alert), [redHours("קורס אביב (סמסטר ב')")], "the clash is in the semester that is not shown")
+    await alert.getByRole("button", { name: "שניהם בשיקול", exact: true }).click()
+    await alert.waitFor({ state: "detached" })
+    assert.deepEqual([await savedMarks(), await savedMarks("2027b")], [[OTHER, `${YEARLY}?`], [`${SPRING}?`, `${YEARLY}?`]])
+    assert.deepEqual(await notes(card(YEARLY)), [])
+    await finish()
+  }
+
   const exporting = async () => {
     const { page, consider, finish } = await open([core, maybe(ELECTIVE, "01")])
     const menu = async name => {
@@ -297,6 +317,16 @@ try {
     const title = page.locator("#schedule-container").getByText("קורס בחירה (שיעור)", { exact: true })
     const brightness = () => title.evaluate(element => Number(/\d+/.exec(getComputedStyle(element).color)[0]))
     assert.ok(await brightness() > 180, "light text on the dark page")
+    const dark = { id: ELECTIVE, groups: ["01"], considering: true, color: "#101040" }
+    const { page: darkPage, finish: finishDark } = await open([core, dark], { theme, colorScheme: "dark" })
+    const borders = await darkPage.locator(`#schedule-container [style*="dashed"], #course-${ELECTIVE}`).evaluateAll(items => items.map(item => {
+      const canvas = document.createElement("canvas").getContext("2d")
+      canvas.fillStyle = getComputedStyle(item).borderTopColor
+      canvas.fillRect(0, 0, 1, 1)
+      return Math.max(...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3))
+    }))
+    assert.ok(borders.length === 2 && borders.every(value => value > 110), `a dark course color still has a visible border: ${borders}`)
+    await finishDark()
     await page.emulateMedia({ media: "print" })
     assert.ok(await brightness() < 60, "dark text on paper")
     await page.emulateMedia({ media: "screen" })
@@ -305,7 +335,7 @@ try {
 
   await Promise.all([marking(1280), marking(390), alerts(1280), alerts(390)])
   await Promise.all([clashes(), examsTab(), plan()])
-  await Promise.all([yearly(), exporting(), readable("apple"), readable("google")])
+  await Promise.all([yearly(), otherSemester(), exporting(), readable("apple"), readable("google")])
   console.log("PASS considered courses: marking, saved order, addition alert, red and quiet clashes, exams, study plan, annual courses, calendar, forms, dark and print, 390px")
 } finally {
   await browser?.close()

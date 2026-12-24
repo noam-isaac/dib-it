@@ -3,7 +3,7 @@ import { Badge, Button, Tooltip } from "@mantine/core"
 import type { CatalogCourse } from "../catalog"
 import type { CourseExam } from "../exams"
 import { examPairsForDisplay, examSeverity, type Blocker, type compareExams, type ExamImpact, type ExamPair, type LessonFit } from "../planFit"
-import { SEMESTERS_TO_HEBREW } from "../utilities"
+import { semesterName } from "../utilities"
 
 export interface PlanCourseRowProps {
   id: string
@@ -54,8 +54,6 @@ const examDetails = (pair: ExamPair) => {
     : sameDate(pair) ? `${formatDate(own.date)}: ${formatSitting(own)} של קורס זה, ${formatSitting(exam)} של ${name}`
     : `${formatSitting(own)} של קורס זה (${formatDate(own.date)}), ${formatSitting(exam)} של ${name} (${formatDate(exam.date)})`
 }
-
-const semesterName = (semester: string) => `סמסטר ${SEMESTERS_TO_HEBREW[semester[4] ?? ""] ?? ""}`
 
 const unique = (values: string[]) => [...new Set(values)]
 

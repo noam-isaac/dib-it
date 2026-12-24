@@ -3,7 +3,7 @@ import { applyAnnualChanges } from "../src/annualCourses"
 import { importSemesterCourses } from "../src/catalog"
 import { moveCourse, setConsidered } from "../src/considering"
 import type { DibIt } from "../src/models"
-import { hasClash, scheduleClashes, singleClash } from "../src/scheduleClashes"
+import { type CourseClashes, hasClash, scheduleClashes, singleClash } from "../src/scheduleClashes"
 
 const group = (id: string, type: string, day: string, time: string) =>
   ({ group: id, lecturer: "", lessons: [{ day, time, type, building: "", room: "" }] })
@@ -16,6 +16,8 @@ const catalog = importSemesterCourses("2027a", {
   flexible: { name: "גמיש", exams: exams("12/02/2027", "12/03/2027"),
     groups: [group("01", "שיעור", "ב", "10:00-12:00"), group("02", "שיעור", "ד", "10:00-12:00")] },
   needsChange: { name: "דורש החלפה", exams: exams("14/02/2027", "14/03/2027"), groups: [group("01", "שיעור", "ב", "10:00-12:00")] },
+  sunday: { name: "יום ראשון", groups: [group("01", "שיעור", "א", "16:00-18:00")] },
+  twoDays: { name: "יומיים", groups: [group("01", "שיעור", "א", "17:00-19:00"), group("02", "תרגיל", "ב", "10:00-11:00")] },
   between1: { name: "צד א", groups: [group("01", "שיעור", "ו", "08:00-10:00")] },
   between2: { name: "צד ב", groups: [group("01", "שיעור", "ו", "10:00-12:00")] },
   between: { name: "באמצע", groups: [group("01", "שיעור", "ו", "09:00-10:00"), group("02", "שיעור", "ו", "10:00-11:00")] },
@@ -24,19 +26,21 @@ const catalog = importSemesterCourses("2027a", {
   secondExam: { name: "מועד שני", exams: exams("25/02/2027", "01/02/2027"), groups: [group("01", "שיעור", "ה", "14:00-16:00")] },
 })
 const core = { id: "core", groups: ["01", "02"] }
-const clashes = (...courses: { id: string; groups?: string[]; considering?: boolean }[]) => scheduleClashes("2027a", catalog, courses)
-const quiet = { hours: undefined, examPairs: [], considered: [] }
+const clashes = (...courses: { id: string; groups?: string[]; considering?: boolean }[]) => scheduleClashes({ semester: "2027a", catalog, courses })
+const quiet = { hours: [], examPairs: [], considered: [] }
+/** Each hour clash as its kind and the courses that it names. */
+const hours = (result: CourseClashes | undefined) => result!.hours.map(({ kind, blockers }) => [kind, ...blockers.map(({ courseId }) => courseId)])
 
 describe("schedule clashes", () => {
   test("two sure courses that never fit are both loud", () => {
     const result = clashes(core, { id: "blocked" })
-    expect(result.core!.hours).toEqual({ kind: "always", courses: ["blocked"] })
-    expect(result.blocked!.hours).toEqual({ kind: "always", courses: ["core"] })
+    expect(hours(result.core)).toEqual([["always", "blocked"]])
+    expect(hours(result.blocked)).toEqual([["always", "core"]])
   })
   test("between a sure and a considered course only the considered one is loud", () => {
     const result = clashes(core, { id: "blocked", considering: true })
     expect(result.core).toEqual(quiet)
-    expect(result.blocked!.hours).toEqual({ kind: "always", courses: ["core"] })
+    expect(hours(result.blocked)).toEqual([["always", "core"]])
   })
   test("two considered courses get only a quiet note", () => {
     const result = clashes({ id: "blocked", considering: true }, { id: "alsoBlocked", considering: true })
@@ -47,7 +51,7 @@ describe("schedule clashes", () => {
     expect(clashes(core, { id: "flexible", groups: ["01"] })).toEqual({ core: quiet, flexible: quiet })
   })
   test("a course that fits only after a sure course changes its group names that course", () => {
-    expect(clashes(core, { id: "needsChange", considering: true }).needsChange!.hours).toEqual({ kind: "change", courses: ["core"] })
+    expect(hours(clashes(core, { id: "needsChange", considering: true }).needsChange)).toEqual([["change", "core"]])
     expect(clashes({ ...core, groups: ["01", "03"] }, { id: "needsChange", considering: true }).needsChange).toEqual(quiet)
   })
   test("one day with a first sitting is an exam clash, whichever course it belongs to", () => {
@@ -73,12 +77,58 @@ describe("schedule clashes", () => {
     expect(single(core, { id: "alsoBlocked" }, { id: "blocked" })).toBeUndefined()
     // Blocked by the two together, although it fits beside each of them.
     const crowded = clashes({ id: "between1" }, { id: "between2" }, { id: "between" }).between!
-    expect(crowded.hours).toEqual({ kind: "always", courses: [] })
+    expect(hours(crowded)).toEqual([["always"]])
     expect(hasClash(crowded)).toBe(true)
     expect(singleClash(crowded)).toBeUndefined()
   })
+  test("a red clash with one course does not hide a yellow one with another", () => {
+    const result = clashes(core, { id: "sunday" }, { id: "twoDays" }).twoDays!
+    expect(hours(result)).toEqual([["always", "sunday"], ["change", "core"]])
+    expect(singleClash(result)).toBeUndefined()
+  })
   test("a course missing from the catalog says nothing", () => {
     expect(clashes(core, { id: "missing", considering: true })).toEqual({ core: quiet, missing: quiet })
+  })
+})
+
+describe("clashes in the other semester of the year", () => {
+  const spring = importSemesterCourses("2027b", {
+    yearly: { name: "שנתי", exams: exams("01/07/2027", "01/08/2027"), groups: [group("01", "שיעור", "א", "10:00-12:00"), group("02", "שיעור", "ב", "10:00-12:00")] },
+    rival: { name: "שנתי נוסף", exams: exams("01/07/2027", "20/08/2027"), groups: [group("01", "שיעור", "ד", "10:00-12:00")] },
+    sunday: { name: "יום ראשון", groups: [group("01", "שיעור", "א", "11:00-13:00")] },
+    monday: { name: "יום שני", groups: [group("01", "שיעור", "ב", "11:00-13:00")] },
+  })
+  const fall = importSemesterCourses("2027a", {
+    yearly: { name: "שנתי", groups: [group("01", "שיעור", "ה", "10:00-12:00"), group("02", "שיעור", "ו", "10:00-12:00")] },
+    rival: { name: "שנתי נוסף", groups: [group("01", "שיעור", "ד", "10:00-12:00")] },
+    friday: { name: "יום שישי", groups: [group("01", "שיעור", "ו", "10:00-12:00")] },
+  })
+  type Courses = { id: string; groups?: string[]; considering?: boolean }[]
+  const annual = (id: string) => ({ yearly: ["01", "02"], rival: ["01"] })[id] ?? []
+  const both = (first: Courses, second: Courses) =>
+    scheduleClashes({ semester: "2027a", catalog: fall, courses: first }, { semester: "2027b", catalog: spring, courses: second }, annual)
+  const yearly = { id: "yearly", groups: ["01"] }
+
+  test("an annual course is red when the other semester leaves it no group", () => {
+    const { yearly: result } = both([yearly], [yearly, { id: "sunday" }, { id: "monday" }])
+    // Each of the two still leaves one group, so none of them alone is in the way.
+    expect(hours(result)).toEqual([["always"]])
+    expect(both([yearly], [yearly, { id: "sunday" }, { id: "monday", considering: true }]).yearly).toEqual(quiet)
+  })
+  test("one group has to fit in both semesters", () => {
+    expect(hours(both([yearly, { id: "friday" }], [yearly, { id: "sunday" }]).yearly)).toEqual([["always"]])
+    expect(both([yearly, { id: "friday" }], [yearly]).yearly).toEqual(quiet)
+  })
+  test("the chosen group of an annual course is final in both semesters", () => {
+    const considered = { id: "friday", considering: true }
+    expect(both([yearly, considered], [yearly]).friday).toEqual(quiet)
+    expect(hours(both([{ ...yearly, groups: ["02"] }, considered], [{ ...yearly, groups: ["02"] }]).friday)).toEqual([["change", "yearly"]])
+  })
+  test("the exams of the other semester count for annual courses", () => {
+    const rival = { id: "rival", considering: true }
+    const result = both([yearly, rival], [yearly, rival])
+    expect(result.rival!.examPairs.map(({ exam }) => exam.course.id)).toEqual(["yearly"])
+    expect(result.yearly).toEqual(quiet)
   })
 })
 

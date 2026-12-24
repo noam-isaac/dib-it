@@ -14,11 +14,13 @@ import {
 } from "@mantine/core"
 import { modals } from "@mantine/modals"
 import { notifications } from "@mantine/notifications"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useCourseInfo } from "../CourseInfoContext"
 import { useLocalStorage, useURLValue } from "../hooks"
 import { DibIt, DibItCourse, updateDibIt, useWorkspace } from "../models"
 import { activePlanView } from "../plans"
+import { annualGroupIds, otherSemester } from "../annualCourses"
+import { useCatalog } from "../useCatalog"
 import { prepareSearch, searchItems } from "../search"
 import { examDataWarnings } from "../exams"
 import { getICS } from "../serialize"
@@ -68,7 +70,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
     defaultValue: false,
   })
   const workspace = useWorkspace()
-  const dibIt = activePlanView(workspace)
+  const dibIt = useMemo(() => activePlanView(workspace), [workspace])
   const activePlan = workspace.plans.find(plan => plan.id === workspace.activePlanId)!
   const [generalInfo, loadingSemesters, semesterLoad] = useURLValue(
     dataUrls.info, generalInfoSchema
@@ -88,22 +90,35 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
   const hasCatalogConflicts = selectedCatalogConflicts(currentCourses, courseInfo).length > 0
   const sure = sureCourses(currentCourses)
   const considered = consideredCourses(currentCourses)
-  const clashes = useMemo(() => scheduleClashes(semester, courseInfo, dibIt.courses?.[semester] ?? []), [semester, courseInfo, dibIt.courses])
+  const other = semester && otherSemester(semester)
+  const otherCatalog = useCatalog(other, dibIt.customCourses)
+  const findClashes = useMemo(() => (pick = (courses: DibItCourse[], _semester: string) => courses) => {
+    const part = (key: string, catalog: typeof courseInfo) => ({ semester: key, catalog, courses: pick(dibIt.courses?.[key] ?? [], key) })
+    return scheduleClashes(part(semester, courseInfo), otherCatalog.ready ? part(other, otherCatalog.courses) : undefined,
+      id => annualGroupIds(dibIt, semester, id))
+  }, [dibIt, semester, other, courseInfo, otherCatalog.ready, otherCatalog.courses])
+  const clashes = useMemo(() => findClashes(), [findClashes])
   // The new card is added at the end of the list, often out of sight, so its clashes are also reported here. Only the
   // courses that were sure at that moment count: a later change to another course says nothing about the addition.
-  const [added, setAdded] = useState<{ id: string; sure: string[] }>()
+  const [added, setAdded] = useState<{ id: string; sure: Record<string, string[]> }>()
   const addedCourse = added && currentCourses.find(course => course.id === added.id)
-  const addedClash = addedCourse && !isConsidered(addedCourse) ? scheduleClashes(semester, courseInfo,
-    currentCourses.filter(course => course === addedCourse || added.sure.includes(course.id)))[added.id] : undefined
+  const addedClash = useMemo(() => added && addedCourse && !isConsidered(addedCourse) ? findClashes((courses, key) =>
+    courses.filter(({ id }) => id === added.id || added.sure[key]?.includes(id)))[added.id] : undefined, [added, addedCourse, findClashes])
   const addedClashes = hasClash(addedClash) ? addedClash : undefined
   // Once the clash is gone the alert is over, even if the same courses clash again later.
   if (added && !addedClashes) setAdded(undefined)
   const blocker = addedClashes && singleClash(addedClashes)
-  const answerAlert = (change: (view: DibIt) => DibIt) => {
+  const listRef = useRef<HTMLDivElement>(null)
+  const closeAlert = () => {
     setAdded(undefined)
-    updateDibIt(change, workspace.activePlanId, semester)
+    // The pressed button disappears with the alert. Keep the keyboard next to the cards.
+    listRef.current?.focus({ preventScroll: true })
   }
-  const courseName = (id: string) => courseInfo[id]?.name ?? id
+  const answerAlert = (change: (view: DibIt) => DibIt) => {
+    updateDibIt(change, workspace.activePlanId, semester)
+    closeAlert()
+  }
+  const courseName = (id: string) => courseInfo[id]?.name ?? otherCatalog.courses[id]?.name ?? id
   const selectedIds = new Set(currentCourses.map(course => course.id))
   const card = (course: DibItCourse) => (
     <CourseCard
@@ -112,6 +127,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
       semester={semester}
       compactView={compactView}
       clashes={clashes[course.id]}
+      courseName={courseName}
     />
   )
 
@@ -211,7 +227,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
 
             <Menu.Item
 
-              disabled={!catalogReady || hasCatalogConflicts}
+              disabled={!catalogReady || selectedCatalogConflicts(sure, courseInfo).length > 0}
               leftSection={<i className="fa-solid fa-calendar" aria-hidden="true" />}
               onClick={async () => {
                 const omitted = considered.length ? `הקורסים בשיקול לא נכללו: ${considered.map(course => courseName(course.id)).join(", ")}.` : ""
@@ -328,7 +344,8 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
           if (courseId && courseInfo[courseId] !== undefined) {
             setSearch("")
             // A course that was already here was not added now, so there is nothing to undo.
-            if (!selectedIds.has(courseId)) setAdded({ id: courseId, sure: sure.map(course => course.id) })
+            if (!selectedIds.has(courseId)) setAdded({ id: courseId,
+              sure: Object.fromEntries([semester, other].map(key => [key, sureCourses(dibIt.courses?.[key] ?? []).map(course => course.id)])) })
             updateDibIt(current => {
               const courses = current.courses?.[semester] ?? []
               return courses.some(course => course.id === courseId) ? current : {
@@ -349,19 +366,20 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
       />
 
       {added && addedClashes && <Alert role="alert" variant="default" p="xs" mb={10} style={{ flex: "none" }}
-        title={`${courseName(added.id)} נוסף למערכת`} withCloseButton closeButtonLabel="סגירה" onClose={() => setAdded(undefined)}>
-        <ClashNotes clashes={addedClashes} courseName={courseName} />
+        title={`${courseName(added.id)} נוסף למערכת`} withCloseButton closeButtonLabel="סגירה" onClose={closeAlert}>
+        <ClashNotes clashes={addedClashes} semester={semester} courseName={courseName} />
         <Group gap={6} mt={8}>
           <Button size="compact-sm" variant="default" onClick={() => answerAlert(view =>
             setConsidered(view, semester, added.id, true))}>סימון בשיקול</Button>
           {blocker && <Button size="compact-sm" variant="default" onClick={() => answerAlert(view =>
-            setConsidered(setConsidered(view, semester, added.id, true), semester, blocker, true))}>שניהם בשיקול</Button>}
+            setConsidered(setConsidered(view, semester, added.id, true),
+              sure.some(course => course.id === blocker) ? semester : other, blocker, true))}>שניהם בשיקול</Button>}
           <Button size="compact-sm" variant="default" onClick={() => answerAlert(view =>
             removeCourse(view, semester, added.id))}>ביטול ההוספה</Button>
         </Group>
       </Alert>}
 
-      <div id="course-list" aria-busy={!catalogReady}>
+      <div id="course-list" ref={listRef} tabIndex={-1} role="group" aria-label="הקורסים במערכת" aria-busy={!catalogReady}>
       {catalogReady && [
         ...sure.map(card),
         considered.length > 0 && <h3 key="considered" style={{ marginBottom: 8 }}>בשיקול ({considered.length})</h3>,

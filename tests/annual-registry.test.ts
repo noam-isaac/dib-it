@@ -3,6 +3,8 @@ import { expect, test } from "bun:test"
 import { acceptAnnualFeed, annualYear, isAnnualFeed } from "../src/annualRegistry"
 import { annualChanges, applyAnnualChanges } from "../src/annualCourses"
 import { isScheduleBackup } from "../src/scheduleBackup"
+import { setConsidered } from "../src/considering"
+import { activePlanView, normalizePlans, reconcileActivePlan, updateActivePlan } from "../src/plans"
 
 const source = "https://www.ims.tau.ac.il/Tal/KR/Search_P.aspx"
 const data = { source, filter: "ckSem=0", verifiedAt: "2026-09-09", groups: { "12345678": ["01"] } }
@@ -34,6 +36,25 @@ test("edits made before a year's classification survive until the feed arrives",
   const resolved = applyAnnualChanges(view, waiting.pending, importCatalogs(catalogs))
   expect(resolved.pending).toEqual([])
   expect(resolved.courses).toEqual({ "2097a": [], "2097b": [] })
+})
+
+test("marking a course before its year is classified reaches the other semester later", () => {
+  const course = { id: "12345678", groups: ["01"] }
+  const catalogs = importCatalogs(Object.fromEntries(["2092a", "2092b"].map(semester =>
+    [semester, { [course.id]: { groups: [{ group: "01" }] } }])))
+  const start = normalizePlans({ semester: "2092a", courses: { "2092a": [course], "2092b": [course] } })
+  const mark = (workspace: typeof start, semester: string, value: boolean) =>
+    updateActivePlan(workspace, setConsidered({ ...activePlanView(workspace), semester }, semester, course.id, value), {}, semester)
+  const marks = (workspace: typeof start) => Object.values(workspace.plans[0]!.courses!).flat().map(({ considering }) => considering)
+  const waiting = mark(start, "2092a", true)
+  expect(marks(waiting)).toEqual([true, undefined])
+  expect(isScheduleBackup(waiting)).toBe(true)
+  acceptAnnualFeed({ version: 1, years: { "2092": data } })
+  expect(marks(reconcileActivePlan(waiting, catalogs))).toEqual([true, true])
+  // A later decision wins over the one that is still waiting for the catalogs.
+  const decided = reconcileActivePlan(mark(waiting, "2092a", false), catalogs)
+  expect(marks(decided)).toEqual([undefined, undefined])
+  expect(decided.plans[0]!.pendingAnnualChanges).toBeUndefined()
 })
 
 test("a deferred edit to a course confirmed nonannual never changes the other semester", () => {

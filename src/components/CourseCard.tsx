@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, type MouseEvent } from "react"
 import { useCourseFocus } from "../CourseFocusContext"
 import { dataUrls } from "../dataUrls"
 import { allTimeCoursesSchema, gradesSchema } from "../schemas"
@@ -14,6 +14,7 @@ import {
   checkPrerequisites,
   getColor,
   getDefaultColor,
+  getOutlineColor,
   getPastAndPresentCourses,
   SEMESTERS_TO_NUMBER,
   sumHours,
@@ -24,9 +25,10 @@ export interface CourseCardProps {
   semester: string
   compactView: boolean
   clashes: CourseClashes | undefined
+  courseName: (id: string) => string
 }
 
-const CourseCard = ({ index, semester, compactView: compactSetting, clashes }: CourseCardProps) => {
+const CourseCard = ({ index, semester, compactView: compactSetting, clashes, courseName }: CourseCardProps) => {
   const [allTimeCourseInfo, loadingCourses, courseLoad] = useURLValue(
     dataUrls.courses, allTimeCoursesSchema
   )
@@ -40,6 +42,8 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes }: C
   const courseInfo = useCourseInfo()
   const cardRef = useRef<HTMLDivElement>(null)
   const groupRef = useRef<HTMLInputElement>(null)
+  const markRef = useRef<HTMLButtonElement>(null)
+  const marked = useRef<"keyboard" | "pointer">(undefined)
   const { request, complete } = useCourseFocus()
   const ready = !loadingCourses && !loadingGrades && !courseLoad.failed && !gradeLoad.failed
   useEffect(() => {
@@ -52,6 +56,13 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes }: C
     }
     complete(request)
   }, [ready, request, course?.id, complete])
+  const considering = !!course && isConsidered(course)
+  useEffect(() => {
+    // Marking moves the card to the other group and replaces the pressed button, so continue from the new one.
+    // A pointer user keeps the place in the list.
+    if (marked.current) markRef.current?.focus({ preventScroll: marked.current === "pointer" })
+    marked.current = undefined
+  }, [considering])
   if (!course) return null
   const annualGroups = annualGroupIds(dibIt, semester, course.id)
   if (courseLoad.failed || gradeLoad.failed) return <Alert color="red" role="alert">
@@ -62,7 +73,6 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes }: C
 
   const courseColor = getColor(course)
   const hasHours = sumHours(courseInfo, { semester, courses: { [semester]: [course] } }) > 0
-  const considering = isConsidered(course)
   const compactView = compactSetting || considering
   const group = considering ? consideredCourses(courses) : sureCourses(courses)
   const position = group.indexOf(course)
@@ -84,8 +94,10 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes }: C
     }
   }
 
-  const courseName = (id: string) => courseInfo[id]?.name ?? id
-  const mark = (value: boolean) => setDibIt(current => setConsidered(current, semester, course.id, value))
+  const mark = (event: MouseEvent, value: boolean) => {
+    marked.current = event.detail ? "pointer" : "keyboard"
+    setDibIt(current => setConsidered(current, semester, course.id, value))
+  }
 
   const year = parseInt(semester.slice(0, 4), 10)
   const imsYear = year - 1
@@ -110,7 +122,7 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes }: C
       style={{
         backgroundColor: hasHours && considering ? `color-mix(in srgb, ${courseColor} 12%, var(--mantine-color-default))` : hasHours ? courseColor : "var(--mantine-color-default)",
         boxShadow: hasHours && !considering ? `${courseColor}77 0px 5px 4px 0px` : "none",
-        border: hasHours && considering ? `2px dashed ${courseColor}` : hasHours ? "2px solid transparent" : "2px dashed var(--mantine-color-dimmed)",
+        border: hasHours && considering ? `2px dashed ${getOutlineColor(course)}` : hasHours ? "2px solid transparent" : "2px dashed var(--mantine-color-dimmed)",
         color: textColor,
         padding: 8,
         borderRadius: 10,
@@ -154,8 +166,8 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes }: C
           )}
         </div>
         {!considering && <Tooltip label="עוד לא החלטתם? סימון הקורס בשיקול">
-          <Button size="compact-xs" variant="transparent" color={textColor} flex="none"
-            leftSection={<i className="fa-solid fa-arrow-down" aria-hidden="true" />} onClick={() => mark(true)}>לשיקול</Button>
+          <Button ref={markRef} size="compact-xs" variant="transparent" color={textColor} flex="none"
+            leftSection={<i className="fa-solid fa-arrow-down" aria-hidden="true" />} onClick={event => mark(event, true)}>לשיקול</Button>
         </Tooltip>}
         <Tooltip label="הסרת הקורס">
           <ActionIcon
@@ -166,13 +178,13 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes }: C
           />
         </Tooltip>
       </div>
-      {clashes && <ClashNotes clashes={clashes} courseName={courseName} />}
+      {clashes && <ClashNotes clashes={clashes} semester={semester} courseName={courseName} />}
       {!!clashes?.considered.length && <div style={{ fontSize: 12, marginBottom: 5, opacity: 0.75 }}>
         לא יחד עם {clashes.considered.map(courseName).join(", ")}
       </div>}
       {considering && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5, fontSize: 13 }}>
         <span>בשיקול</span>
-        <Button size="compact-xs" variant="default" onClick={() => mark(false)}>סימון כבטוח</Button>
+        <Button ref={markRef} size="compact-xs" variant="default" onClick={event => mark(event, false)}>סימון כבטוח</Button>
       </div>}
       {!hasHours && <div style={{ fontSize: 12, marginBottom: 5 }}>ללא שעות במערכת</div>}
       {!compactView && (

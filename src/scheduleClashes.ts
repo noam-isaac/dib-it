@@ -1,16 +1,23 @@
-import type { CatalogCourse, CatalogCourses } from "./catalog"
+import type { CatalogCourses } from "./catalog"
 import { selectedGroups } from "./catalog"
 import { consideredCourses, isConsidered, sureCourses } from "./considering"
 import type { DibItCourse } from "./models"
-import { compareExams, groupType, lessonFit, planSemester, type ExamPair } from "./planFit"
+import { compareExams, groupType, jointSchedule, lessonFit, planSemester, type Blocker, type ExamPair } from "./planFit"
+
+/** One semester of the schedule. */
+export interface ScheduleSemester {
+  semester: string
+  catalog: CatalogCourses
+  courses: DibItCourse[]
+}
 
 /** What stands between one scheduled course and the courses the student is sure about. */
 export interface CourseClashes {
   /**
-   * always: no choice of groups avoids it. change: only another group in the named sure courses does.
-   * Without names, the course fits beside each sure course but not beside all of them.
+   * always: no choice of groups avoids these courses. change: only another group in these sure courses does.
+   * Without blockers, the course fits beside each sure course but not beside all of them.
    */
-  hours: { kind: "always" | "change"; courses: string[] } | undefined
+  hours: { kind: "always" | "change"; blockers: Blocker[] }[]
   /** Sittings on the day of a sure course's exam, where at least one of the two is a first sitting. */
   examPairs: ExamPair[]
   /** For a considered course: the other considered courses that cannot be taken with it. */
@@ -19,51 +26,68 @@ export interface CourseClashes {
 
 const sameDay = (pair: ExamPair) => pair.days === 0 && pair.impact >= 2
 
-/** The catalog as if the chosen groups were final. A lesson type without a choice stays open. */
-const withChosenGroups = (course: DibItCourse, info: CatalogCourse): CatalogCourse => {
-  const chosen = selectedGroups(course, info)
-  const types = new Set(chosen.map(groupType))
-  return { ...info, groups: new Map([...info.groups].filter(([, group]) => chosen.includes(group) || !types.has(groupType(group)))) }
-}
+/** These courses as if their chosen groups were final. A lesson type without a choice stays open. */
+const withChosenGroups = (courses: DibItCourse[], catalog: CatalogCourses): CatalogCourses =>
+  Object.fromEntries(courses.map(course => {
+    const info = catalog[course.id]
+    const chosen = selectedGroups(course, info)
+    const types = new Set(chosen.map(groupType))
+    return [course.id, info && { ...info,
+      groups: new Map([...info.groups].filter(([, group]) => chosen.includes(group) || !types.has(groupType(group)))) }]
+  }))
 
 export const hasClash = (clashes: CourseClashes | undefined): clashes is CourseClashes =>
-  !!clashes && (!!clashes.hours || clashes.examPairs.length > 0)
+  !!clashes && clashes.hours.length + clashes.examPairs.length > 0
 
 /** The sure course in the way, when there is exactly one. */
 export const singleClash = ({ hours, examPairs }: CourseClashes) => {
-  const ids = new Set([...hours?.courses ?? [], ...examPairs.map(pair => pair.exam.course.id)])
-  // Hours without a name are blocked by several courses together.
-  return ids.size === 1 && hours?.courses.length !== 0 ? [...ids][0] : undefined
+  const ids = new Set([...hours.flatMap(({ blockers }) => blockers.map(blocker => blocker.courseId)), ...examPairs.map(pair => pair.exam.course.id)])
+  // Hours without blockers are blocked by several courses together.
+  return ids.size === 1 && hours.every(({ blockers }) => blockers.length) ? [...ids][0] : undefined
 }
 
 /**
  * One rule decides every alert: a course is loud only when it clashes with a sure course.
  * Two sure courses are therefore both loud, and between a sure and a considered course only the considered one is.
- * ponytail: judges the shown semester only; an annual course is judged again when its other semester is shown.
+ * The other semester of the year counts for annual courses, which have to fit in both.
  */
-export const scheduleClashes = (semester: string, catalog: CatalogCourses, courses: DibItCourse[]): Record<string, CourseClashes> => {
-  const sure = sureCourses(courses)
-  const plan = planSemester(semester, catalog, sure)
-  const chosen: CatalogCourses = Object.fromEntries(sure.flatMap(course => {
-    const info = catalog[course.id]
-    return info ? [[course.id, withChosenGroups(course, info)]] : []
-  }))
-  const single = consideredCourses(courses).map(course => ({ id: course.id, plan: planSemester(semester, catalog, [course]) }))
-  return Object.fromEntries(courses.map((course): [string, CourseClashes] => {
-    const { id } = course
-    const info = catalog[id]
-    const candidate = { id, annual: [] }
-    const hoursWith = (kind: "always" | "change", other: typeof plan) => {
-      const fit = info ? lessonFit(candidate, other) : undefined
-      return fit?.status === "clash" ? { kind, courses: fit.blockers.map(blocker => blocker.courseId) } : undefined
+export const scheduleClashes = (shown: ScheduleSemester, other?: ScheduleSemester,
+  annualGroups: (id: string) => readonly string[] = () => []): Record<string, CourseClashes> => {
+  const compareWith = (pick: (courses: DibItCourse[]) => DibItCourse[], chosen = false) => {
+    const plan = ({ semester, catalog, courses }: ScheduleSemester) => planSemester(semester,
+      chosen ? withChosenGroups(pick(courses), catalog) : catalog, pick(courses), annualGroups)
+    const current = plan(shown), next = other && plan(other)
+    const joint = next && jointSchedule(current, next)
+    // The compared course can still change its own group, so it is read from the full catalog.
+    const here = { ...current, catalog: shown.catalog }, there = next && { ...next, catalog: other.catalog }
+    return (id: string) => {
+      const candidate = { id, annual: there ? annualGroups(id) : [] }
+      const fit = shown.catalog[id] && lessonFit(candidate, here, there, joint)
+      return {
+        blockers: fit?.status === "clash" ? fit.blockers : undefined,
+        examPairs: compareExams(candidate, here, there).issues.filter(sameDay),
+      }
     }
-    const always = hoursWith("always", plan)
+  }
+  const anyGroups = compareWith(sureCourses), chosenGroups = compareWith(sureCourses, true)
+  const single = consideredCourses(shown.courses).map(({ id }) =>
+    ({ id, compare: compareWith(courses => courses.filter(course => course.id === id)) }))
+  return Object.fromEntries(shown.courses.map((course): [string, CourseClashes] => {
+    const { id } = course
+    const { blockers: always, examPairs } = anyGroups(id)
+    const change = chosenGroups(id).blockers?.filter(({ courseId }) => !always?.some(blocker => blocker.courseId === courseId))
     return [id, {
-      hours: always ?? hoursWith("change", planSemester(semester, { ...chosen, [id]: info }, sure)),
-      examPairs: compareExams(candidate, plan).issues.filter(sameDay),
-      considered: !isConsidered(course) ? [] : single.filter(other => other.id !== id && info
-        && (lessonFit(candidate, other.plan).status === "clash" || compareExams(candidate, other.plan).issues.some(sameDay)))
-        .map(other => other.id),
+      hours: [
+        ...always ? [{ kind: "always" as const, blockers: always }] : [],
+        // When all sure courses together leave no room, changing a group in one of them solves nothing.
+        ...change && (!always || (always.length && change.length)) ? [{ kind: "change" as const, blockers: change }] : [],
+      ],
+      examPairs,
+      considered: !isConsidered(course) ? [] : single.filter(({ id: rival, compare }) => {
+        if (rival === id) return false
+        const { blockers, examPairs } = compare(id)
+        return !!blockers || examPairs.length > 0
+      }).map(({ id }) => id),
     }]
   }))
 }

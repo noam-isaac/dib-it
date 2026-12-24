@@ -13,6 +13,8 @@ export interface AnnualChange {
   changedGroups?: string[] | undefined
   /** The edit predates this year's classification; filter its delta once data arrives. */
   awaitingClassification?: true | undefined
+  /** The course was marked as considered or sure while it was unknown whether the other semester has to follow. */
+  marked?: true | undefined
 }
 
 export const otherSemester = (semester: string) => semester.slice(0, 4) + (semester.endsWith("a") ? "b" : "a")
@@ -54,8 +56,10 @@ export const annualChanges = (previous: DibIt["courses"], view: DibIt): AnnualCh
     const changedGroups = candidates.filter(group => after
       ? !!before?.groups?.includes(group) !== !!after.groups?.includes(group)
       : before?.groups?.includes(group) || other?.groups?.includes(group))
-    return !!before !== !!after || changedGroups.length
-      ? [{ semester, id, groups: after ? [...after.groups ?? []] : null, changedGroups, ...(awaitingClassification ? { awaitingClassification: true as const } : {}) }] : []
+    const marked = !!before && !!after && !!other && !!before.considering !== !!after.considering && !!other.considering !== !!after.considering
+    return !!before !== !!after || changedGroups.length || marked
+      ? [{ semester, id, groups: after ? [...after.groups ?? []] : null, changedGroups,
+        ...(awaitingClassification ? { awaitingClassification: true as const } : {}), ...(marked ? { marked: true as const } : {}) }] : []
   })
 }
 
@@ -78,6 +82,7 @@ export const applyAnnualChanges = (view: DibIt, changes: AnnualChange[], catalog
       pending.push(change)
       continue
     }
+    const mark = courses[change.semester]?.find(course => course.id === change.id)?.considering
     // Apply only the user's delta; selections they did not edit remain owned by their semester.
     for (const semester of [change.semester, otherSemester(change.semester)]) {
       const list = courses[semester] ?? []
@@ -88,9 +93,9 @@ export const applyAnnualChanges = (view: DibIt, changes: AnnualChange[], catalog
       ])]
       const include = change.groups !== null && (!change.groups.length || change.groups.some(group => available.has(group)))
       // A course that the edit creates in the other semester is the same decision, so it keeps the mark.
-      const considering = !existing && courses[change.semester]?.find(course => course.id === change.id)?.considering
+      const { considering, ...kept } = existing && !change.marked ? existing : { ...existing, considering: mark }
       const replacement: DibItCourse | undefined = include || groups.length ? {
-        ...existing, id: change.id, groups, ...considering ? { considering } : {},
+        ...kept, id: change.id, groups, ...considering ? { considering } : {},
       } : undefined
       if (!existing && !replacement) continue
       courses = { ...courses, [semester]: existing

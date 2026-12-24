@@ -13,7 +13,7 @@ import {
 import { useCourseInfo } from "../CourseInfoContext"
 import { useLocalStorage } from "../hooks"
 import { useDibIt } from "../models"
-import { getColor, parseTime } from "../utilities"
+import { getColor, getOutlineColor, parseTime } from "../utilities"
 import { isConsidered } from "../considering"
 import { useCourseFocus } from "../CourseFocusContext"
 
@@ -21,6 +21,7 @@ interface CourseEvent extends CalendarEvent {
   id: string
   day: string | undefined
   considering: boolean
+  outline: string
   /** Shares hours with a sure course. */
   loud: boolean
 }
@@ -28,11 +29,11 @@ interface CourseEvent extends CalendarEvent {
 /** Considered courses are dashed outlines. An outline marks the clash, because it stays above the tile's own colors. */
 const tileStyle = (name: "google" | "apple") => ({
   eventTiles: (event: CalendarEvent, theme: ScheduleTheme): CSSProperties => {
-    const { color, considering, loud } = event as CourseEvent
+    const { outline, considering, loud } = event as CourseEvent
     const base = baseThemes[name].style?.eventTiles
     return {
       ...typeof base === "function" ? base(event, theme) : base,
-      ...considering ? { border: `1.5px dashed ${color}`, backgroundColor: "transparent", color: "var(--mantine-color-text)" } : {},
+      ...considering ? { border: `1.5px dashed ${outline}`, backgroundColor: "transparent", color: "var(--mantine-color-text)" } : {},
       ...loud ? { outline: "3px solid var(--mantine-color-red-7)", outlineOffset: -3 } : {},
     }
   },
@@ -102,6 +103,7 @@ const Schedule = ({ exportRef }: { exportRef: Ref<HTMLDivElement> }) => {
         id: course.id,
         considering: isConsidered(course),
         color: getColor(course),
+        outline: getOutlineColor(course),
       }]
     }) : []))
   const events = lessons.map((event): CourseEvent => ({ ...event, loud: lessons.some(other => !other.considering && other.id !== event.id

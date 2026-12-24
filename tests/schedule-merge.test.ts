@@ -801,3 +801,16 @@ test("marking courses on two devices never becomes an ordering conflict", () => 
   expect(merged.workspace?.plans[0]!.courses![semester]!.map(({ id, considering }) => [id, !!considering]))
     .toEqual([["a", true], ["b", false], ["c", true]])
 })
+
+test("a mark on one device and groups on another are both kept for the student to choose", () => {
+  const base = workspace("a", "b")
+  const semester = Object.keys(base.plans[0]!.courses!)[0]!
+  const view = activePlanView(base)
+  const marked = updateActivePlan(base, setConsidered(view, semester, "a", true))
+  const edit = (id: string) => updateActivePlan(base, { ...view, courses: { ...view.courses,
+    [semester]: view.courses![semester]!.map(course => course.id === id ? { ...course, groups: ["09"] } : course) } })
+  expect(compareSchedules(base, marked, edit("b")).workspace?.plans[0]!.courses![semester]).toMatchObject([{ id: "a", considering: true }, { id: "b", groups: ["09"] }])
+  const { unresolved, workspace: merged } = compareSchedules(base, marked, edit("a"))
+  expect(merged).toBeUndefined()
+  expect(unresolved.map(({ kind, courseId }) => [kind, courseId])).toEqual([["course", "a"]])
+})

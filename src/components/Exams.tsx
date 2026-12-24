@@ -8,7 +8,7 @@ import { collectExams, type CourseExam } from "../exams"
 import { useCourseInfo } from "../CourseInfoContext"
 import { isConsidered, sureCourses } from "../considering"
 import { useDibIt } from "../models"
-import { MILLISECONDS_IN_DAY, getColor } from "../utilities"
+import { MILLISECONDS_IN_DAY, getColor, getOutlineColor } from "../utilities"
 
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
 const DAY_LETTERS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"]
@@ -168,7 +168,7 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
                 >
                   <div
                     style={{
-                      ...isConsidered(first.course) ? { boxShadow: `inset 0 0 0 1.5px ${getColor(first.course)}` }
+                      ...isConsidered(first.course) ? { boxShadow: `inset 0 0 0 1.5px ${getOutlineColor(first.course)}` }
                         : { backgroundColor: getColor(first.course), color: "white" },
                       width: 30,
                       height: 30,

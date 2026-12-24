@@ -148,6 +148,7 @@ const annualChangeSchema = z.looseObject({
   groups: z.array(z.string()).nullable(),
   changedGroups: z.array(z.string()).optional(),
   awaitingClassification: z.literal(true).optional(),
+  marked: z.literal(true).optional(),
 })
 export const navigationSchema = dibItSchema.pick({ tab: true, semester: true })
 export const sharedSettingsSchema = dibItSchema.pick({
