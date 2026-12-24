@@ -25,7 +25,8 @@ schedule data and is not included in backups or Google copies.
 **Edits appear before they are stored.** `saveEdit` shows an edit immediately and
 applies it again to the latest stored copy inside the lock. Checkboxes, typing and
 rapid repeated clicks behave as before even if another tab is saving. A failed save
-removes the edit from the screen and shows the existing notice.
+removes the edit from the screen and shows the existing notice. A page reopened with the Back
+button reads the stored copy again, because Safari does not report the changes it missed.
 
 Google sync, restore, reset and plan changes are not shown early. Their success
 message, dialog closing or page reload waits for the actual result.

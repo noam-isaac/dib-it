@@ -140,10 +140,18 @@ export const useWorkspace = () => {
     const changed = (event: StorageEvent) => {
       if (event.key === "Dib It" || event.key === null) refresh()
     }
+    // Safari does not report changes made while this page was in the Back button's cache.
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) refresh() }
     window.addEventListener("storage", changed)
+    window.addEventListener("pageshow", restored)
     displayListeners.add(refresh)
     const unsubscribe = subscribeCatalog(refresh)
-    return () => { window.removeEventListener("storage", changed); displayListeners.delete(refresh); unsubscribe() }
+    return () => {
+      window.removeEventListener("storage", changed)
+      window.removeEventListener("pageshow", restored)
+      displayListeners.delete(refresh)
+      unsubscribe()
+    }
   }, [])
   return workspace
 }

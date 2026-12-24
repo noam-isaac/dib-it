@@ -93,6 +93,8 @@ const openContext = async (options = {}) => {
       sessionStorage.setItem("seeded", "true")
       // Firefox sometimes stops the page's script during pagehide when a tab closes.
       window.addEventListener("pagehide", event => { if (window.__cutPagehideShort) event.stopImmediatePropagation() })
+      // Safari drops the storage events of a page that is in the Back button's cache.
+      window.addEventListener("storage", event => { if (window.__inBackCache) event.stopImmediatePropagation() })
       // Hold a tab between reading the workspace and using what it read, as a slow device would.
       const getItem = Storage.prototype.getItem
       window.__crashed = crashed && !sessionStorage.getItem("recovered")
@@ -445,6 +447,27 @@ const scenarios = {
     assert.ok(announced.includes("Dib It workspace revision 1"), "the next tab is told to wait for the edit stored while leaving")
     await checkbox(page, ids[1], "02").click()
     assert.deepEqual(groups(await reloaded([page, gate])), [["01", "02"], ["01", "02"], ["01"]], "the page keeps saving, each edit once")
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  "a page restored by the Back button": async () => {
+    // The missed events and the return are simulated, so this checks every engine in the same way.
+    const { context, errors, tab } = await openContext()
+    const [page, other] = [await tab(), await tab()]
+    await page.evaluate(() => { window.__inBackCache = true })
+    await checkbox(other, ids[0], "02").click()
+    await savesFinished(other)
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses["2026a"][0].groups.length === 2)
+    await page.waitForTimeout(100)
+    assert.equal(await checkbox(page, ids[0], "02").isChecked(), false, "the page missed the other tab's edit")
+    await page.evaluate(() => {
+      window.__inBackCache = false
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))
+    })
+    await page.waitForFunction(id => document.querySelectorAll(`#course-${id} input[type=checkbox]`)[1].checked, ids[0], { timeout: 5000 })
+    await checkbox(page, ids[1], "02").click()
+    assert.deepEqual(groups(await reloaded([page, other])), [["01", "02"], ["01", "02"], ["01"]])
     assert.deepEqual(errors, [])
     await context.close()
   },
