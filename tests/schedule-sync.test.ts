@@ -25,6 +25,7 @@ import {
   UnsupportedWorkspaceVersionError,
   decodeWorkspace,
 } from "../src/workspaceFormat"
+import { WorkspaceSaveError } from "../src/workspaceLock"
 
 const workspace = (id = "one") =>
   normalizePlans({
@@ -650,6 +651,37 @@ test("cloud success followed by local failure reports partial completion and doe
     sync.schedule(0)
     await pause()
     expect(writes).toBe(1)
+  } finally {
+    sync.stop()
+  }
+})
+
+test("another tab delaying the local step is temporary, so sync tries again", async () => {
+  let status: SyncStatus = "connecting"
+  let attempts = 0
+  const local = { version: "v1", workspace: workspace(), time: null }
+  const sync = startScheduleSync({
+    uid: "test",
+    read: () => local,
+    prepare: (value) => value,
+    accept: async () => {
+      attempts++
+      if (attempts === 1) throw new WorkspaceSaveError("Busy")
+      return true
+    },
+    exchange: async (decide) => ({
+      before: null,
+      after: { workspace: decide(null)!, revision: 1, savedAt: null },
+    }),
+    status: (next) => {
+      status = next
+    },
+  })
+  try {
+    sync.schedule(0)
+    await until(() => status === "error")
+    sync.schedule(0)
+    await until(() => status === "synced")
   } finally {
     sync.stop()
   }

@@ -14,6 +14,7 @@ import "@mantine/dropzone/styles.css"
 
 import { legacyWorkspaceKeys, MIGRATION_RECOVERY_KEY, recoveryData, resetPreferences, resetWorkspace } from "./preferences.ts"
 import { downloadBlob } from "./utilities.ts"
+import { inWorkspaceLock } from "./workspaceLock.ts"
 
 // Only obsolete fetched caches are disposable at startup. Workspace migration is read-only
 // until an actual save commits the version and preserves its original source.
@@ -96,10 +97,11 @@ const ErrorFallback: React.FC<FallbackProps> = ({ error }) => {
           color="red"
           variant="light"
           leftSection={<i className="fa-solid fa-trash" aria-hidden="true" />}
-          onClick={() => {
+          onClick={async () => {
             if (!window.confirm("למחוק את מערכות השעות מהמכשיר? הורידו קודם עותק של הנתונים. הסנכרון האוטומטי יכובה; הגיבוי בגוגל לא יימחק.")) return
             try {
-              resetWorkspace()
+              // Another tab finishes its save first; one made afterwards starts from empty data.
+              await inWorkspaceLock(resetWorkspace)
               window.location.reload()
             } catch {
               setActionError("איפוס המערכות לא הושלם. ייתכן שחלק מהנתונים כבר נמחקו. הורידו את הנתונים שנותרו לפני ניסיון נוסף.")

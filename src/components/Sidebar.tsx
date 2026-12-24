@@ -17,7 +17,7 @@ import { notifications } from "@mantine/notifications"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useCourseInfo } from "../CourseInfoContext"
 import { useLocalStorage, useURLValue } from "../hooks"
-import { DibIt, DibItCourse, updateDibIt, useWorkspace } from "../models"
+import { DibIt, DibItCourse, saveEdit, useWorkspace } from "../models"
 import { activePlanView } from "../plans"
 import { annualGroupIds, otherSemester } from "../annualCourses"
 import { useCatalog } from "../useCatalog"
@@ -116,7 +116,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
     listRef.current?.focus({ preventScroll: true })
   }
   const answerAlert = (change: (view: DibIt) => DibIt) => {
-    updateDibIt(change, workspace.activePlanId, semester)
+    void saveEdit(change, workspace.activePlanId, semester)
     closeAlert()
   }
   const courseName = (id: string) => courseInfo[id]?.name ?? otherCatalog.courses[id]?.name ?? id
@@ -161,7 +161,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
           value={loadingSemesters || semesterLoad.failed ? null : semester || null}
           onChange={(v) => {
             if (v) {
-              updateDibIt(current => ({ ...current, semester: v }), workspace.activePlanId)
+              void saveEdit(current => ({ ...current, semester: v }), workspace.activePlanId)
             }
           }}
           data={Object.keys(generalInfo.semesters ?? {})
@@ -347,7 +347,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
             // A course that was already here was not added now, so there is nothing to undo.
             if (!selectedIds.has(courseId)) setAdded({ id: courseId,
               sure: Object.fromEntries([semester, other].map(key => [key, sureCourses(dibIt.courses?.[key] ?? []).map(course => course.id)])) })
-            updateDibIt(current => {
+            void saveEdit(current => {
               const courses = current.courses?.[semester] ?? []
               return courses.some(course => course.id === courseId) ? current : {
                 ...current, courses: { ...current.courses, [semester]: [...courses, { id: courseId }] },

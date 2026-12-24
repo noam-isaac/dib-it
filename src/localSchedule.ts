@@ -17,6 +17,7 @@ import {
 import { rememberWorkspaceTime, workspaceTime } from "./workspaceTime"
 import { compareSchedules } from "./scheduleMerge"
 import { PENDING_UPLOAD_KEY } from "./preferences"
+import { inWorkspaceLock } from "./workspaceLock"
 import type { PlanWorkspace } from "./plans"
 
 const pendingUploadsSchema = z.record(
@@ -33,6 +34,7 @@ const readPendingUploads = () =>
     JSON.parse(localStorage.getItem(PENDING_UPLOAD_KEY) ?? "{}"),
   )
 
+/** Call inside `inWorkspaceLock`: tabs signed in to the same account share this record. */
 export const clearPendingUpload = (uid: string) => {
   try {
     const pending = readPendingUploads()
@@ -72,30 +74,32 @@ export const rememberPendingUpload = async (
       fingerprint(receipt),
       fingerprint(scheduleKey(upload)),
     ])
-    if (receipt !== localStorage.getItem("Dib It Sync"))
-      throw new Error("היסטוריית הסנכרון השתנתה בזמן הכנת השמירה. נסו שוב.")
-    const pending = readPendingUploads()
-    const previous = pending[uid]
-    const beforeRevision = before?.revision ?? 0
-    const attempts =
-      previous?.receipt === receiptKey &&
-      previous.beforeRevision === beforeRevision
-        ? previous.attempts
-        : {}
-    localStorage.setItem(
-      PENDING_UPLOAD_KEY,
-      JSON.stringify({
-        ...pending,
-        [uid]: {
-          receipt: receiptKey,
-          beforeRevision,
-          attempts: {
-            ...attempts,
-            [uploadedKey]: ancestor,
+    await inWorkspaceLock(() => {
+      if (receipt !== localStorage.getItem("Dib It Sync"))
+        throw new Error("היסטוריית הסנכרון השתנתה בזמן הכנת השמירה. נסו שוב.")
+      const pending = readPendingUploads()
+      const previous = pending[uid]
+      const beforeRevision = before?.revision ?? 0
+      const attempts =
+        previous?.receipt === receiptKey &&
+        previous.beforeRevision === beforeRevision
+          ? previous.attempts
+          : {}
+      localStorage.setItem(
+        PENDING_UPLOAD_KEY,
+        JSON.stringify({
+          ...pending,
+          [uid]: {
+            receipt: receiptKey,
+            beforeRevision,
+            attempts: {
+              ...attempts,
+              [uploadedKey]: ancestor,
+            },
           },
-        },
-      }),
-    )
+        }),
+      )
+    })
   } catch (error) {
     // Abort before sending if the browser cannot retain the attempted write.
     throw new LocalSyncSaveError(false, error)
@@ -114,36 +118,46 @@ export const recoverPendingUpload = async (
     fingerprint(receipt),
     fingerprint(scheduleKey(remote?.workspace ?? null)),
   ])
-  if (receipt !== localStorage.getItem("Dib It Sync"))
-    return recoverPendingUpload(uid, remote)
-  if (receiptKey !== pending.receipt) {
-    clearPendingUpload(uid)
-    return false
-  }
-  // An unchanged server version does not prove that a timed-out commit cannot still arrive.
-  if (!remote || remote.revision <= pending.beforeRevision) return true
-
-  try {
-    const ancestor = pending.attempts[remoteKey]
-    if (ancestor && readSyncBase(ancestor)) {
-      writeSyncReceipt({
-        uid,
-        base: ancestor,
-        revision: remote.revision,
-        savedAt: remote.savedAt,
-      })
-    } else if (remote.revision !== pending.beforeRevision + 1) {
-      // Multiple writes advanced the server, so an unacknowledged attempt may be among them.
-      // Preserve both copies and require a choice instead of trusting the old baseline.
-      writeSyncReceipt({ uid, base: UNAVAILABLE_SYNC_HISTORY })
+  const outcome = await inWorkspaceLock(() => {
+    // Another tab may have completed or added an attempt while the fingerprints were calculated.
+    if (
+      receipt !== localStorage.getItem("Dib It Sync") ||
+      JSON.stringify(readPendingUploads()[uid]) !== JSON.stringify(pending)
+    )
+      return "changed"
+    if (receiptKey !== pending.receipt) {
+      clearPendingUpload(uid)
+      return "settled"
     }
-    // Exactly one revision with different contents proves another writer won.
-    // Our old attempts cannot commit now; ordinary merging can use the original receipt.
-    clearPendingUpload(uid)
-    return false
-  } catch (error) {
-    throw new LocalSyncSaveError(false, error)
-  }
+    // An unchanged server version does not prove that a timed-out commit cannot still arrive.
+    if (!remote || remote.revision <= pending.beforeRevision)
+      return "unconfirmed"
+
+    try {
+      const ancestor = pending.attempts[remoteKey]
+      if (ancestor && readSyncBase(ancestor)) {
+        writeSyncReceipt({
+          uid,
+          base: ancestor,
+          revision: remote.revision,
+          savedAt: remote.savedAt,
+        })
+      } else if (remote.revision !== pending.beforeRevision + 1) {
+        // Multiple writes advanced the server, so an unacknowledged attempt may be among them.
+        // Preserve both copies and require a choice instead of trusting the old baseline.
+        writeSyncReceipt({ uid, base: UNAVAILABLE_SYNC_HISTORY })
+      }
+      // Exactly one revision with different contents proves another writer won.
+      // Our old attempts cannot commit now; ordinary merging can use the original receipt.
+      clearPendingUpload(uid)
+      return "settled"
+    } catch (error) {
+      throw new LocalSyncSaveError(false, error)
+    }
+  })
+  return outcome === "changed"
+    ? recoverPendingUpload(uid, remote)
+    : outcome === "unconfirmed"
 }
 
 const receiptSchema = z.object({
@@ -185,6 +199,7 @@ const writeSyncReceipt = (value: SyncReceipt) => {
   }
 }
 
+/** Call inside `inWorkspaceLock`, so another tab's newer receipt cannot be replaced. */
 export const retryPendingSyncReceipt = () => {
   const pending = pendingReceipt
   if (!pending) return
@@ -222,7 +237,11 @@ export const readLocalCopy = (): LocalCopy => {
   }
 }
 
-/** ponytail: best-effort recheck after the network response; concurrent local-tab guarantees need transactional storage. */
+/**
+ * Apply or acknowledge a cloud copy. Call inside `inWorkspaceLock` after the network response:
+ * the expected local contents, retained navigation and receipt are all rechecked here, and the
+ * result says whether the copy was applied before sync remembers or reports anything.
+ */
 export const acceptGoogleCopy = (
   expected: LocalCopy,
   uid: string,

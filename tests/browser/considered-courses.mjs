@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 const lesson = (group, type, day, time) => ({ group, lecturer: "", lessons: [{ day, time, type, building: "", room: "" }] })
 const exams = (first, second) => [["א", first], ["ב", second]].map(([moed, date]) => ({ moed, date, hour: "09:00", type: "בחינה סופית" }))
@@ -56,7 +57,7 @@ try {
     if (courses.length) await page.locator(`#course-${courses[0].id}`).waitFor()
 
     const card = id => page.locator(`#course-${id}`)
-    const saved = (semester = "2027a") => page.evaluate(semester => {
+    const saved = (semester = "2027a") => evaluateSaved(page, semester => {
       const workspace = JSON.parse(localStorage.getItem("Dib It"))
       return (workspace.plans?.[0] ?? workspace).courses[semester] ?? [] // The first change converts the older format above.
     }, semester)

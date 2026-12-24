@@ -1,19 +1,28 @@
 import { Button, Group, Select, Stack, Text, TextInput } from "@mantine/core"
 import { modals } from "@mantine/modals"
-import { useState } from "react"
-import { getWorkspace, setWorkspace, useWorkspace } from "../models"
+import { useRef, useState } from "react"
+import { getWorkspace, replaceWorkspace, useWorkspace } from "../models"
 import { addPlan, deletePlan, renamePlan } from "../plans"
 
-const PlanNameForm = ({ initialName, onSave }: { initialName: string; onSave: (name: string) => void }) => {
+const PlanNameForm = ({ initialName, onSave }: { initialName: string; onSave: (name: string) => Promise<void> }) => {
   const [name, setName] = useState(initialName)
   const [error, setError] = useState("")
+  // A second quick submission must not create a second plan while the first is being saved,
+  // or while the dialog closes afterwards. Only a failure allows another attempt.
+  const saving = useRef(false)
+  const save = async () => {
+    if (!name.trim() || saving.current) return
+    saving.current = true
+    try { await onSave(name.trim()) }
+    catch (failure) {
+      saving.current = false
+      setError(failure instanceof Error ? failure.message : "השינוי לא נשמר. נסו שוב.")
+    }
+  }
   return (
     <form onSubmit={event => {
       event.preventDefault()
-      if (name.trim()) {
-        try { onSave(name.trim()) }
-        catch (failure) { setError(failure instanceof Error ? failure.message : "השינוי לא נשמר. נסו שוב.") }
-      }
+      void save()
     }}>
       <Stack>
         <TextInput label="שם מערכת השעות" value={name} onChange={event => setName(event.currentTarget.value)} data-autofocus />
@@ -36,11 +45,13 @@ const PlanSelector = () => {
       centered: true,
       children: <PlanNameForm
         initialName={action === "create" ? "" : action === "duplicate" ? `${active.name} — עותק` : active.name}
-        onSave={name => {
-          const latest = getWorkspace()
-          if (!latest.plans.some(plan => plan.id === active.id))
-            throw new Error("מערכת השעות השתנתה או נמחקה. פתחו מחדש את בחירת המערכות.")
-          setWorkspace(action === "rename" ? renamePlan(latest, active.id, name) : addPlan(latest, name, action === "duplicate", active.id))
+        onSave={async name => {
+          const saved = await replaceWorkspace(() => {
+            const latest = getWorkspace()
+            if (!latest.plans.some(plan => plan.id === active.id)) return undefined
+            return action === "rename" ? renamePlan(latest, active.id, name) : addPlan(latest, name, action === "duplicate", active.id)
+          })
+          if (!saved) throw new Error("מערכת השעות השתנתה או נמחקה. פתחו מחדש את בחירת המערכות.")
           modals.closeAll()
         }}
       />,
@@ -56,12 +67,12 @@ const PlanSelector = () => {
         value={active.id}
         allowDeselect={false}
         data={workspace.plans.map(plan => ({ value: plan.id, label: plan.name }))}
-        onChange={id => {
-          const latest = getWorkspace()
-          if (id && latest.plans.some(plan => plan.id === id)) {
-            setWorkspace({ ...latest, activePlanId: id })
-            modals.closeAll()
-          }
+        onChange={async id => {
+          const switched = await replaceWorkspace(() => {
+            const latest = getWorkspace()
+            return id && latest.plans.some(plan => plan.id === id) ? { ...latest, activePlanId: id } : undefined
+          })
+          if (switched) modals.closeAll()
         }}
       />
       <Group gap="xs">
@@ -74,7 +85,7 @@ const PlanSelector = () => {
           children: <Text>למחוק את ״{active.name}״ ואת בחירות הקורסים שלה בכל הסמסטרים? מערכות השעות האחרות יישמרו.</Text>,
           labels: { confirm: "מחיקת מערכת השעות", cancel: "ביטול" },
           confirmProps: { color: "red" },
-          onConfirm: () => setWorkspace(deletePlan(getWorkspace(), active.id)),
+          onConfirm: () => { void replaceWorkspace(() => deletePlan(getWorkspace(), active.id)) },
         })}>מחיקת מערכת השעות</Button>
       </Group>
     </Stack>

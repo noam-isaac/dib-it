@@ -13,6 +13,7 @@ import {
   workspaceContent,
   withCatalogSourceOrder,
 } from "./workspaceFormat"
+import { WorkspaceSaveError } from "./workspaceLock"
 import {
   Bytes,
   DocumentReference,
@@ -284,7 +285,10 @@ export const baseForAccount = (record: LocalCopy, uid: string) =>
       : interpretedBase(record.sync?.base)
 export type SyncOptions = {
   uid: string
+  /** Finish an earlier acknowledgement that could not be saved, before reading. */
+  settle?: () => Promise<void>
   read: () => LocalCopy
+  /** Resolves only after the copy was applied or skipped on this device. */
   accept: (
     expected: LocalCopy,
     copy: CloudCopy,
@@ -299,7 +303,7 @@ export type SyncOptions = {
 }
 
 // Controllers in this tab share completion order, including acknowledgements after stopping.
-// Other tabs still require transactional local storage for the deferred cross-tab guarantee.
+// Tabs may exchange with Google at the same time; each one's local step takes the workspace lock.
 const syncCompletions = new Map<string, Promise<void>>()
 
 export const withScheduleSync = async <T>(
@@ -356,6 +360,8 @@ export const startScheduleSync = (options: SyncOptions) => {
     let attempted: string | undefined
     try {
       await withScheduleSync(options.uid, async () => {
+        if (stopped) return
+        await options.settle?.()
         if (stopped) return
         let local = options.read()
         if (blockedVersion === retryVersion(local) && !chosen) return
@@ -497,7 +503,9 @@ export const startScheduleSync = (options: SyncOptions) => {
         if (chosen && !resolution) resolution = chosen
         if (
           error instanceof CloudScheduleError ||
-          error instanceof LocalSyncSaveError ||
+          // Another tab holding the workspace is temporary, unlike storage that refuses to save.
+          (error instanceof LocalSyncSaveError &&
+            !(error.cause instanceof WorkspaceSaveError)) ||
           (error as { code?: string })?.code === "invalid-argument"
         )
           blockedVersion = attempted

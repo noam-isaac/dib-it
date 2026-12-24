@@ -2,6 +2,7 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 const server = await createServer({ cacheDir: "node_modules/.vite-test-dx-regressions",
   define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
@@ -73,7 +74,7 @@ try {
       setDibIt({ ...getDibIt(), theme: "apple" })
     })
     await page.getByRole("button", { name: "תוכנית", exact: true }).click()
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).theme), "apple")
+    assert.equal(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).theme), "apple")
     await page.getByRole("alert").filter({ hasText: "לא ניתן לטעון את נתוני תוכניות" }).waitFor()
     failedPlan = false
     await page.getByRole("button", { name: "ניסיון נוסף", exact: true }).click()
@@ -96,7 +97,7 @@ try {
     await program.fill("אחרת")
     await page.getByRole("option", { name: "תוכנית בדיקה — פקולטה אחרת", exact: true }).click()
     await page.getByRole("button", { name: "שמירה למעבר מהיר", exact: true }).click()
-    const readView = () => page.evaluate(async () => (await import("/src/models.ts")).getDibIt())
+    const readView = () => evaluateSaved(page, async () => (await import("/src/models.ts")).getDibIt())
     assert.equal((await readView()).school, "פקולטה אחרת", "duplicate program names retain faculty identity")
     const coursesBefore = (await readView()).courses
     await page.getByRole("textbox", { name: "מעבר מהיר בין תוכניות", exact: true }).click()
@@ -112,19 +113,19 @@ try {
     await page.getByRole("button", { name: "הסרה מהמעבר המהיר", exact: true }).click()
     assert.equal(await page.getByRole("textbox", { name: "מעבר מהיר בין תוכניות", exact: true }).count(), 0)
     await page.getByRole("button", { name: "הגדרות", exact: true }).click()
-    const beforeImport = await page.evaluate(() => localStorage.getItem("Dib It"))
+    const beforeImport = await evaluateSaved(page, () => localStorage.getItem("Dib It"))
     await page.locator('#content input[type="file"]').setInputFiles({
       name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"bad":{"groups":2}}'),
     })
     await page.getByText("ייבוא הקורסים נכשל", { exact: true }).waitFor()
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), beforeImport)
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), beforeImport)
     await page.locator('#content input[type="file"]').setInputFiles({
       name: "valid.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(catalog)),
     })
     await page.getByRole("button", { name: /valid.json/ }).waitFor()
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).customCourses["valid.json"]), catalog)
+    assert.deepEqual(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).customCourses["valid.json"]), catalog)
     // Optional preferences heal without replacing any workspace data.
-    const preserved = await page.evaluate(() => localStorage.getItem("Dib It"))
+    const preserved = await evaluateSaved(page, () => localStorage.getItem("Dib It"))
     await page.evaluate(() => {
       localStorage.setItem("Compact View", "broken-json")
       localStorage.setItem("Sidebar Compact", "broken-json")
@@ -143,7 +144,7 @@ try {
       }, invalid)
       assert.equal(await page.evaluate(() => localStorage.getItem("Sidebar Compact")), null)
     }
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It"))), { ...JSON.parse(preserved), tab: "schedule" })
+    assert.deepEqual(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It"))), { ...JSON.parse(preserved), tab: "schedule" })
     assert.equal(await page.evaluate(() => localStorage.getItem("unrelated-setting")), "keep")
     // Crash recovery downloads raw workspace data and cancellation never wipes it.
     const before = await page.evaluate(() => {
@@ -163,17 +164,17 @@ try {
     for await (const chunk of await (await download).createReadStream()) chunks.push(chunk)
     assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()), {
       format: "dibit-storage-recovery", version: 1,
-      storage: { "Dib It": before, "Dib It Migration Recovery": await page.evaluate(() => localStorage.getItem("Dib It Migration Recovery")) },
+      storage: { "Dib It": before, "Dib It Migration Recovery": await evaluateSaved(page, () => localStorage.getItem("Dib It Migration Recovery")) },
     }, "recovery includes both the malformed current bytes and the preserved migration original")
     // Recovery offers a way out that does not cost the user their schedules.
     await page.getByRole("button", { name: "איפוס העדפות התצוגה", exact: true }).click()
     await page.getByRole("heading", { name: "לא ניתן להציג את המערכת", exact: true }).waitFor()
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), before,
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), before,
       "resetting preferences must never delete schedules")
     assert.equal(await page.evaluate(() => localStorage.getItem("unrelated-setting")), "keep")
     page.once("dialog", dialog => dialog.dismiss())
     await page.getByRole("button", { name: "איפוס המערכות במכשיר", exact: true }).click()
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), before)
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), before)
     page.once("dialog", dialog => dialog.accept())
     await page.getByRole("button", { name: "איפוס המערכות במכשיר", exact: true }).click()
     await page.locator("#schedule-container").waitFor()
@@ -204,7 +205,7 @@ try {
     await page.getByRole("heading", { name: "לא ניתן להציג את המערכת", exact: true }).waitFor()
     assert.equal(await page.getByRole("button", { name: "טעינה מחדש", exact: true }).isEnabled(), true)
     if (denied === "enumeration") {
-      assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), null)
+      assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), null)
       assert.equal(await page.evaluate(async () => {
         try { (await import("/src/preferences.ts")).legacyWorkspaceKeys(); return false }
         catch { return true }
@@ -261,11 +262,11 @@ try {
     })
     await page.getByRole("button", { name: "איפוס המערכות במכשיר", exact: true }).click()
     await page.getByRole("alert").filter({ hasText: "ייתכן שחלק מהנתונים כבר נמחקו" }).waitFor()
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), raw, "primary remains readable after incomplete reset")
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), raw, "primary remains readable after incomplete reset")
     const attempts = await page.evaluate(() => window.removalAttempts)
     assert.equal(attempts[0], "Automatic Google Sync", "sync is disabled before deleting workspace data")
     assert.equal(await page.evaluate(() => localStorage.getItem("Automatic Google Sync")), failedKey === "Automatic Google Sync" ? "true" : null)
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It Sync")), failedKey === "Automatic Google Sync" ? "receipt" : null)
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It Sync")), failedKey === "Automatic Google Sync" ? "receipt" : null)
     const download = page.waitForEvent("download")
     await page.getByRole("button", { name: "הורדת הנתונים לפני איפוס", exact: true }).click()
     const chunks = []
@@ -278,7 +279,7 @@ try {
     await page.getByRole("button", { name: "איפוס המערכות במכשיר", exact: true }).click()
     await page.locator("#schedule-container").waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem("Automatic Google Sync")), null)
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), null)
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), null)
     assert.deepEqual(errors, [])
     await page.close()
     console.log(`PASS reset failure at ${failedKey}: visible failure, sync first, primary last, recovery download and retry`)
@@ -326,25 +327,25 @@ try {
       }, "legacy recovery preserves every original string, including invalid JSON")
       await page.getByRole("button", { name: "איפוס העדפות התצוגה", exact: true }).click()
       await failure.waitFor()
-      assert.deepEqual(await page.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(original)), original)
+      assert.deepEqual(await evaluateSaved(page, keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(original)), original)
       page.once("dialog", dialog => dialog.dismiss())
       await page.getByRole("button", { name: "איפוס המערכות במכשיר", exact: true }).click()
-      assert.deepEqual(await page.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(original)), original, "cancellation keeps both storage formats")
+      assert.deepEqual(await evaluateSaved(page, keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(original)), original, "cancellation keeps both storage formats")
       page.once("dialog", dialog => dialog.accept())
       await page.getByRole("button", { name: "איפוס המערכות במכשיר", exact: true }).click()
     }
     await page.locator("#schedule-container").waitFor()
     assert.equal(await page.getByRole("heading", { name: "לא ניתן להציג את המערכת", exact: true }).count(), 0)
     if (!malformed) {
-      assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), null, "reading legacy data alone does not rewrite it")
-      assert.deepEqual(await page.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(legacy)), legacy)
+      assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), null, "reading legacy data alone does not rewrite it")
+      assert.deepEqual(await evaluateSaved(page, keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(legacy)), legacy)
       await page.locator("#course-12345678").getByRole("checkbox", { name: "קבוצה 01", exact: true }).check()
-      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It Migration Recovery")).committed.storage), legacy,
+      assert.deepEqual(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It Migration Recovery")).committed.storage), legacy,
         "the first actual edit preserves the original legacy strings before conversion")
     }
-    assert.deepEqual(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), Object.keys(legacy)), Object.keys(legacy).map(() => null))
-    assert.deepEqual(await page.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(unrelated)), unrelated)
-    if (!malformed) assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses["2026a"]), [
+    assert.deepEqual(await evaluateSaved(page, keys => keys.map(key => localStorage.getItem(key)), Object.keys(legacy)), Object.keys(legacy).map(() => null))
+    assert.deepEqual(await evaluateSaved(page, keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(unrelated)), unrelated)
+    if (!malformed) assert.deepEqual(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses["2026a"]), [
       { id: "12345678", groups: ["02", "01"], color: "#001122" },
     ], "valid legacy migration retains the existing selection and colour while applying the new edit")
     await page.close()

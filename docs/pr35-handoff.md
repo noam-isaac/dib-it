@@ -8,7 +8,8 @@ deployed. PRs #35–38 are closed as incorporated through that combined release;
 their original branches remain unchanged. See [verification](verification.md) for
 the release, real Google checks and the subsequent #40 missing-backup fix.
 The handoff below records the original scope and investigation. Its simultaneous
-local-write limitation and follow-up design constraints remain applicable.
+local-write limitation was resolved later; see [simultaneous tabs](simultaneous-tabs.md)
+for the current behavior and remaining limits.
 
 ## Agreed scope
 
@@ -46,6 +47,8 @@ The regular `bun run check` command includes the new stress suite; run it with N
 
 ## Deferred simultaneous-write limitation
 
+Historical: this describes the behavior before [the fix](simultaneous-tabs.md).
+
 Reading fresh storage is not a transaction across tabs. Two tabs can both read W, derive W+A and W+B, then successfully save their own whole snapshot; the later save discards the other edit. Storage notifications reread the winner and do not recover the discarded operation. Google sync is not an edit history and cannot reliably restore it.
 
 The initial Chromium investigation used synthetic catalogs, native localStorage, and real checkbox handlers:
@@ -58,16 +61,11 @@ The initial Chromium investigation used synthetic catalogs, native localStorage,
 
 Environment: Chromium 153.0.8010.12, Playwright 1.63.0, Node 22.23.4 on macOS. Counts are stress-test observations, not ordinary-use incidence or a cross-browser guarantee.
 
-The original temporary artifacts are not required. Portable copies are versioned here:
-
-```sh
-bunx node@22 scripts/diagnostics/concurrent-tab-writes.mjs
-bunx node@22 scripts/diagnostics/concurrent-tab-lock-prototype.mjs
-```
-
-Each command prints a newly created temporary output directory containing JSON evidence; the first can also save a screenshot. They use a local server and isolated synthetic browser storage. The first command deliberately reproduces the known limitation; completing it successfully does not mean writes are safe. The second changes scheduling through a temporary Vite transform only. Neither diagnostic is part of normal CI or changes repository source on disk. They are coupled to the current updater boundary and must be reviewed if that boundary changes.
+The prototype script was removed when the fix replaced it. It ran only in Chromium, so it did not show that Firefox and WebKit can grant a lock before the previous write is visible. `scripts/diagnostics/concurrent-tab-writes.mjs` still counts lost edits, now in all three engines and without patching the application.
 
 ## Follow-up design constraints
+
+Historical: [simultaneous tabs](simultaneous-tabs.md) records how each point was settled.
 
 Present one concrete proposal and risk estimate before implementation. An exclusive native Web Lock around the full read/derive/validate/write operation is a candidate; locking only the final `setItem` is insufficient. Preserve the saved-data format unless a separate migration is approved.
 

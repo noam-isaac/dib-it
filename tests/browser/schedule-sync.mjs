@@ -2,8 +2,11 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved, savesFinished } from "./saved-workspace.mjs"
 
 // Browser wiring check with synthetic auth/cloud data only; never contacts Firebase.
+// DIBIT_WEB_LOCKS=off repeats it as a browser without Web Locks, where saves are uncoordinated.
+const withoutLocks = process.env.DIBIT_WEB_LOCKS === "off"
 const stub = `
 import { useEffect, useState } from 'react';
 export const auth = { currentUser: { uid: 'test-user', displayName: 'נועם בעל שם משפחה ארוך במיוחד', photoURL: null } };
@@ -81,7 +84,7 @@ window.syncTest = {
 };
 `
 const server = await createServer({
-  cacheDir: `node_modules/.vite-schedule-sync-${process.env.DIBIT_BROWSER ?? "chromium"}`,
+  cacheDir: `node_modules/.vite-schedule-sync-${process.env.DIBIT_BROWSER ?? "chromium"}${withoutLocks ? "-no-locks" : ""}`,
   plugins: [
     {
       name: "synthetic-schedule-sync",
@@ -175,11 +178,15 @@ try {
       })
     return route.abort()
   })
-  await page.addInitScript((state) => {
-    if (!localStorage.getItem("Dib It"))
-      localStorage.setItem("Dib It", JSON.stringify(state))
-    Object.defineProperty(navigator, "locks", { value: undefined })
-  }, initial)
+  await page.addInitScript(
+    ({ state, withoutLocks }) => {
+      if (!localStorage.getItem("Dib It"))
+        localStorage.setItem("Dib It", JSON.stringify(state))
+      if (withoutLocks)
+        Object.defineProperty(navigator, "locks", { value: undefined })
+    },
+    { state: initial, withoutLocks },
+  )
   await prepareAnnualFeed(page)
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
   await page.getByRole("button", { name: "למערכת השעות", exact: true }).click()
@@ -234,8 +241,9 @@ try {
       ).readLocalCopy
     })
   await loadHelpers()
-  const waitForSynced = () =>
-    page.waitForFunction(() => {
+  const waitForSynced = async () => {
+    await savesFinished(page)
+    await page.waitForFunction(() => {
       const local = window.__readLocalCopy()
       return (
         window.syncTest.cloud &&
@@ -249,6 +257,7 @@ try {
           )
       )
     })
+  }
   const edit = (data) =>
     page.evaluate(async (data) => {
       const { getWorkspace, setWorkspace } = await import("/src/models.ts")
@@ -346,7 +355,7 @@ try {
   const remoteGroup = () =>
     dialog.getByRole("radio", { name: /בחשבון:.*קבוצות 03/ })
   const readCopies = () =>
-    page.evaluate(() => ({
+    evaluateSaved(page, () => ({
       local: JSON.parse(localStorage.getItem("Dib It")),
       cloud: window.__readCloudWorkspace(window.syncTest.cloud),
     }))
