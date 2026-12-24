@@ -11,13 +11,12 @@ import {
   Switch,
   Text,
   Tooltip,
-  isLightColor,
   useMantineColorScheme,
 } from "@mantine/core"
 import { annualGroupIds, otherSemester } from "../annualCourses"
 import { useCourseInfo } from "../CourseInfoContext"
+import { categoryColors } from "../categoryColors"
 import { hasSemesterStarted } from "../currentSemester"
-import hash from "../color-hash"
 import { useLocalStorage, useURLValue } from "../hooks"
 import { refreshAnnualClassification, useDibIt } from "../models"
 import { alternativeSemester, compareExams, compareKeys, examSortKey, jointSchedule, lessonFit, planSemester } from "../planFit"
@@ -30,13 +29,6 @@ import {
   formatSemester,
   getPastAndPresentCourses,
 } from "../utilities"
-
-/** A category's color laid over the page, with whichever text color stands out more against the result. */
-const categoryColors = (category: string, page: number) => {
-  const opacity = 0xbb / 255
-  const fill = `rgb(${hash.rgb(category).map(channel => Math.round(channel * opacity + page * (1 - opacity))).join(", ")})`
-  return { borderColor: hash.hex(category), backgroundColor: fill, color: isLightColor(fill) ? "black" : "white" }
-}
 
 const StudyPlan = () => {
   const { colorScheme } = useMantineColorScheme()
@@ -280,7 +272,7 @@ const StudyPlan = () => {
             const courseIds = possiblySortAndFilter(Object.keys(categoryCourses.courses))
 
             return (
-              <section key={key} className="plan-category" style={categoryColors(key, colorScheme === "dark" ? 0x22 : 0xff)}>
+              <section key={key} className="plan-category" style={categoryColors(key, colorScheme === "dark")}>
                 <h2>{key}</h2>
                 {/* A moved row gets no pointer-leave event, so a new order remounts the rows to close open details. */}
                 <ul key={courseIds.join()}>{courseIds.map((courseId: string) => {
