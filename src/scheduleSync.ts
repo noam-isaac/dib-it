@@ -383,7 +383,12 @@ export const startScheduleSync = (options: SyncOptions) => {
             const stale =
               local.version !== chosen.review.local.version ||
               cloudCopyKey(remote) !== cloudCopyKey(chosen.review.remote)
-            if (stale) decision = "conflict"
+            // A retry can find that Google already saved this choice; equal copies need no answer.
+            if (stale)
+              decision =
+                remote && sameScheduleContent(local.workspace, remote.workspace)
+                  ? "equal"
+                  : "conflict"
             else decision = chosen.choice === "download" ? "download" : "upload"
           } else {
             decision = syncDecision(
