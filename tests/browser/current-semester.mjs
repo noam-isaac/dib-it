@@ -9,6 +9,8 @@ const info = { currentSemester: "2026a", semesters: {
   "2027a": range("October 18, 2026", "January 18, 2027"), "2027b": range("March 3, 2027", "June 27, 2027"),
 } }
 const id = "12345678"
+// Dark pages show this category's text in white, light pages in black.
+const category = "שנה א' - סמסטר א' - קורסי חובה"
 const catalog = { [id]: { name: "קורס בדיקה", groups: [] } }
 const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
   cacheDir: "node_modules/.vite-test-current-semester", server: { host: "127.0.0.1", port: 0 } })
@@ -16,9 +18,9 @@ let browser
 try {
   await server.listen()
   browser = await chromium.launch()
-  const open = async (now, workspace) => {
+  const open = async (now, workspace, colorScheme = "light") => {
     // A zone behind Jerusalem, so the browser's own calendar day can differ.
-    const page = await browser.newPage({ timezoneId: "America/Los_Angeles", viewport: { width: 1280, height: 900 } })
+    const page = await browser.newPage({ timezoneId: "America/Los_Angeles", colorScheme, viewport: { width: 1280, height: 900 } })
     page.setDefaultTimeout(10000)
     await page.clock.setFixedTime(new Date(now))
     const errors = []
@@ -29,7 +31,7 @@ try {
       if (!url.pathname.startsWith("/data/")) return route.continue()
       const filename = url.pathname.split("/").pop()
       return route.fulfill({ json: filename === "info.json" ? info
-        : filename === "plans-2026.json" ? { "פקולטה": { "תוכנית": { "חובה": { count: 1, courses: { [id]: { id, weight: "4" } } } } } }
+        : filename === "plans-2026.json" ? { "פקולטה": { "תוכנית": { [category]: { count: 1, courses: { [id]: { id, weight: "4" } } } } } }
         : filename === "courses.json" ? { [id]: { name: "קורס בדיקה", semesters: Object.keys(info.semesters) } }
         : filename.startsWith("courses-") ? catalog : {} })
     })
@@ -59,20 +61,32 @@ try {
     console.log(`PASS new visitor, ${name}: ${semester}`)
   }
 
+  // The calendar export reads the feed again, here after the semester has ended.
+  const overnight = await open("2027-01-18T21:30:00Z")
+  await overnight.page.clock.setFixedTime(new Date("2027-01-18T22:30:00Z"))
+  await overnight.page.getByRole("button", { name: "פעולות", exact: true }).click()
+  await overnight.page.getByRole("menuitem", { name: /Google Calendar/ }).click()
+  await overnight.page.getByText("הייצוא נכשל", { exact: true }).waitFor()
+  assert.equal(await overnight.page.locator("#semester-selector").inputValue(), overnight.semester, "an open page keeps its semester")
+  assert.deepEqual(overnight.errors, [])
+  await overnight.page.close()
+  console.log("PASS a page left open past the end of the semester keeps it")
+
   const workspace = (semester, courseSemester) => ({
     version: 1, semester, tab: "study-plan", activePlanId: "first", plans: [{
       id: "first", name: "מערכת", degreeStartYear: "2026", school: "פקולטה", studyPlan: "תוכנית",
       courses: { [courseSemester]: [{ id }] },
     }],
   })
-  for (const [name, now, semester, courseSemester, label, status] of [
-    ["started", "2026-12-24T10:00:00Z", "2026a", "2027a", "תשפ״ו א'", "נלקח בסמסטר 2027א'"],
-    ["next, not started", "2027-02-10T10:00:00Z", "2027a", "2027b", "תשפ״ז א'", "מתוכנן לסמסטר 2027ב'"],
+  for (const [name, now, semester, courseSemester, label, status, colorScheme, text] of [
+    ["started", "2026-12-24T10:00:00Z", "2026a", "2027a", "תשפ״ו א'", "נלקח בסמסטר 2027א'", "light", "rgb(0, 0, 0)"],
+    ["next, not started", "2027-02-10T10:00:00Z", "2027a", "2027b", "תשפ״ז א'", "מתוכנן לסמסטר 2027ב'", "dark", "rgb(255, 255, 255)"],
   ]) {
     const saved = workspace(semester, courseSemester)
-    const { page, errors, semester: shown, stored } = await open(now, saved)
+    const { page, errors, semester: shown, stored } = await open(now, saved, colorScheme)
     assert.equal(shown, label, "a saved semester is kept")
     await page.locator(`.plan-row[data-course="${id}"]`).getByText(status, { exact: true }).waitFor()
+    assert.equal(await page.locator(".plan-category").evaluate(element => getComputedStyle(element).color), text, `${colorScheme} category text`)
     assert.equal(stored, JSON.stringify(saved), "opening the app does not rewrite saved data")
     assert.deepEqual(errors, [])
     await page.close()
