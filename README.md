@@ -197,7 +197,7 @@ bunx vercel api /v9/projects/dib-it/domains/preview.dib-it.noam-isaac.com -X PAT
 bunx vercel alias set <ready-preview-url> preview.dib-it.noam-isaac.com
 ```
 
-Keep Vercel preview protection enabled. Share a temporary Vercel access link when needed. Preview currently uses the same Firebase project as production: signed-in schedule edits affect that account's cloud data. Use synthetic accounts with the emulator for automated tests.
+Keep Vercel preview protection enabled. Share a temporary Vercel access link when needed. Google sign-in and sync are off in every preview (`VITE_ENABLE_GOOGLE_SYNC=false` in Vercel's Preview environment), so a preview cannot change real schedules. To try a real schedule there, download a backup file from the production site and restore it in the preview. Use synthetic accounts with the emulator for automated tests.
 
 See the Google compatibility section above for optional Firebase configuration.
 
