@@ -2,6 +2,7 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 const server = await createServer({
   plugins: [{
@@ -87,7 +88,7 @@ try {
     localStorage.setItem("Dib It", JSON.stringify(workspace))
     button.click()
   }, ids[0])
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).openedPracticeCourses), ids,
+  assert.deepEqual(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).openedPracticeCourses), ids,
     "opening a stale practice panel preserves panels opened by another writer")
   await page.getByText("2024א'", { exact: true }).last().waitFor()
   assert.equal(historyRequests.length, 1)
@@ -177,16 +178,16 @@ try {
   assert.deepEqual(await page.locator("#course-list > .card").evaluateAll(cards => cards.map(card => card.id)), ids.map(id => `course-${id}`))
   await card.getByRole("button", { name: "הזזת הקורס למטה", exact: true }).click()
   await card.getByRole("textbox").fill("#123456")
-  assert.equal(await page.evaluate(id => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses["2026a"].find(course => course.id === id).color, ids[0]), "#123456")
+  assert.equal(await evaluateSaved(page, id => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses["2026a"].find(course => course.id === id).color, ids[0]), "#123456")
   await page.getByRole("button", { name: "הגדרות", exact: true }).click()
   await page.getByRole("textbox", { name: "עיצוב", exact: true }).click()
   await page.getByRole("option", { name: "גוגל", exact: true }).click()
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).theme), "google")
+  assert.equal(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).theme), "google")
   await page.locator("#semester-selector").click()
   await page.getByRole("option", { name: "תשפ״ו ב'", exact: true }).click()
   await page.getByRole("button", { name: "תוכנית", exact: true }).click()
   await page.getByRole("button", { name: /הוספה$/ }).click()
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses["2026b"].map(course => course.id)), [ids[0]])
+  assert.deepEqual(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses["2026b"].map(course => course.id)), [ids[0]])
   assert.deepEqual(errors, [])
   console.log("PASS frozen React snapshots: metadata ordering, search, focus, practice, bidding, course reorder/color/remove, theme, semester and study-plan edits")
 } finally {

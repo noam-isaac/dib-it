@@ -116,9 +116,9 @@ export/import format.
 
 ## Limits and release boundary
 
-The localStorage transaction rewrite remains deferred. Cross-tab writes can race;
-old JavaScript can interpret or overwrite retired fields using old rules. Retaining
-the original bytes and rechecking observed state do not provide cross-tab atomicity.
+Cross-tab writes could race in this release; [simultaneous tabs](simultaneous-tabs.md)
+describes the later fix. Old JavaScript can still interpret or overwrite retired fields
+using old rules, and does not take part in that fix.
 Users must refresh older clients after the release. The migration supplies
 one consistent interpretation to this client and crash/failure recovery, not a
 history service or protection from noncooperating old code.
@@ -143,7 +143,8 @@ sign-in, automatic upload, explicit restore and persistence; see
 | Visual inspection | Phone and desktop comparison, major deltas, merge preview and the separate cloud-original download inspected with synthetic data |
 
 The cross-tab tests demonstrate stale-render protection and the source-bound
-duplicate flow. They do **not** demonstrate atomic simultaneous local writes.
+duplicate flow. They do **not** demonstrate atomic simultaneous local writes, which
+were fixed and tested [later](simultaneous-tabs.md).
 Cloud browser tests use a synthetic service; emulator tests use the actual
 application transaction with its Firebase connection redirected to a demo project.
 No test used live account data. Clipboard API calls were intercepted; native

@@ -1,12 +1,13 @@
 import { Alert, Button, Group, Stack, Text } from "@mantine/core"
 import { modals } from "@mantine/modals"
 import { notifications } from "@mantine/notifications"
-import { useEffect, useState } from "react"
-import { getWorkspace, setWorkspace } from "../models"
+import { useEffect, useRef, useState } from "react"
+import { getDisplayedWorkspace, getWorkspace, replaceWorkspace } from "../models"
 import { type PlanWorkspace } from "../plans"
 import { readScheduleBackup } from "../scheduleBackup"
 import { downloadBlob } from "../utilities"
 import { UnsupportedWorkspaceVersionError } from "../workspaceFormat"
+import { WorkspaceSaveError } from "../workspaceLock"
 import { reviewWorkspaceKey } from "../scheduleSync"
 import { CopyContents } from "./ScheduleConflict"
 import { useCourseInfo } from "../CourseInfoContext"
@@ -14,7 +15,7 @@ import { useCourseInfo } from "../CourseInfoContext"
 export const downloadWorkspaceBackup = (filename = "dibit.json") =>
   downloadBlob(
     filename,
-    new Blob([JSON.stringify(getWorkspace())], { type: "application/json" }),
+    new Blob([JSON.stringify(getDisplayedWorkspace())], { type: "application/json" }),
   )
 
 const readRestoreCopy = () => {
@@ -39,6 +40,8 @@ const RestoreScheduleModal = ({
   initial: ReturnType<typeof readRestoreCopy>
 }) => {
   const [error, setError] = useState("")
+  // A second quick click must not restore again while the first is being saved.
+  const restoring = useRef(false)
   const [current, setCurrent] = useState(initial)
   const [reviewedVersion, setReviewedVersion] = useState(initial.version)
   const catalog = useCourseInfo()
@@ -50,27 +53,34 @@ const RestoreScheduleModal = ({
     return () => window.removeEventListener("storage", refresh)
   }, [])
 
-  const restore = () => {
+  const restore = async () => {
+    if (restoring.current) return
+    restoring.current = true
     try {
-      const latest = readRestoreCopy()
-      if (latest.version !== reviewedVersion) {
-        setCurrent(latest)
-        return
-      }
-      setWorkspace(
-        {
-          ...backup,
-          semester:
-            source === "google"
-              ? (latest.workspace?.semester ?? backup.semester)
-              : backup.semester || latest.workspace?.semester,
-          tab:
-            source === "google"
-              ? (latest.workspace?.tab ?? backup.tab)
-              : backup.tab,
+      // Everything reviewed is checked again inside the lock, against the copy being replaced.
+      const restored = await replaceWorkspace(
+        () => {
+          const latest = readRestoreCopy()
+          return latest.version !== reviewedVersion
+            ? undefined
+            : {
+                ...backup,
+                semester:
+                  source === "google"
+                    ? (latest.workspace?.semester ?? backup.semester)
+                    : backup.semester || latest.workspace?.semester,
+                tab:
+                  source === "google"
+                    ? (latest.workspace?.tab ?? backup.tab)
+                    : backup.tab,
+              }
         },
         { kind: source, raw },
       )
+      if (!restored) {
+        setCurrent(readRestoreCopy())
+        return
+      }
       modals.closeAll()
       notifications.show({
         title: "השחזור הושלם",
@@ -79,10 +89,13 @@ const RestoreScheduleModal = ({
       })
     } catch (failure) {
       setError(
-        failure instanceof UnsupportedWorkspaceVersionError
+        failure instanceof UnsupportedWorkspaceVersionError ||
+          failure instanceof WorkspaceSaveError
           ? failure.message
           : "לא ניתן לשמור את השחזור בדפדפן. המערכות הנוכחיות נשארו כפי שהן.",
       )
+    } finally {
+      restoring.current = false
     }
   }
   return (

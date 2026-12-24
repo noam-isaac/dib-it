@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 const catalogs = JSON.parse(await readFile(new URL("../fixtures/annual-catalogs-2026.json", import.meta.url)))
 const frenchCatalogs = JSON.parse(await readFile(new URL("../fixtures/french-catalogs-2027.json", import.meta.url)))
@@ -103,7 +104,7 @@ try {
     assert.equal(await page.locator("#course-10313103").getByRole("checkbox").isChecked(), true)
     await page.locator("#schedule-container").getByText("פרויקט שטח שנתי (פרוייקט)", { exact: true }).waitFor()
     await page.locator("#course-10313103").getByRole("checkbox").uncheck()
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses)
+    const stored = await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses)
     assert.deepEqual(stored[semester][0].groups, [])
     assert.deepEqual(stored[other][0].groups, [])
     await page.getByPlaceholder("חיפוש קורסים להוספה").fill("מעבדת פנטום")
@@ -111,7 +112,7 @@ try {
     const phantom = page.locator("#course-01911111")
     assert.equal(await phantom.getByText("שנתי", { exact: true }).count(), 0)
     await phantom.getByRole("checkbox", { name: "קבוצה 01", exact: true }).check()
-    const after = await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses)
+    const after = await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses)
     assert.equal(after[semester].some(course => course.id === "01911111"), false, "Repeated semester offerings must not synchronize")
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
     if (process.env.DIBIT_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.DIBIT_SCREENSHOT_DIR}/annual-${semester}.png` })

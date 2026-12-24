@@ -10,6 +10,8 @@
  */
 export const MIGRATION_RECOVERY_KEY = "Dib It Migration Recovery"
 export const PENDING_UPLOAD_KEY = "Dib It Pending Upload"
+/** Counts saves so tabs can tell whether they see the latest one. Holds no schedule data, so reset keeps it. */
+export const WORKSPACE_REVISION_KEY = "Dib It Revision"
 export const WORKSPACE_KEYS = [
   "Dib It",
   "Dib It Sync",
@@ -50,7 +52,7 @@ export const recoveryData = () => {
     : (modern ?? "{}")
 }
 
-/** Called only after the user confirms deleting local schedules. */
+/** Called only after the user confirms deleting local schedules, and inside `inWorkspaceLock`. */
 export const resetWorkspace = () => {
   // Fail before deleting any workspace data if automatic downloads cannot be disabled.
   localStorage.removeItem("Automatic Google Sync")

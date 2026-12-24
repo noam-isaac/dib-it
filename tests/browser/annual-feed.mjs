@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 const server = await createServer({ cacheDir: "node_modules/.vite-test-annual-feed",
   define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
@@ -36,7 +37,7 @@ try {
   const card = page.locator("#course-12345678")
   await card.waitFor()
   await card.getByRole("button", { name: /הסרת/ }).click()
-  const plan = () => page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans[0])
+  const plan = () => evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans[0])
   assert.equal((await plan()).pendingAnnualChanges[0].awaitingClassification, true)
   await page.waitForFunction(() => performance.getEntriesByType("resource").some(entry => entry.name.includes("courses-2026b")))
   assert.ok(pendingFeed)
