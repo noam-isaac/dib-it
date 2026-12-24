@@ -273,6 +273,28 @@ try {
     await finish()
   }
 
+  /** The other semester is only for annual courses, so it must not slow down the one that is shown. */
+  const loading = async () => {
+    const first = Promise.withResolvers(), requests = []
+    const page = await browser.newPage()
+    await page.route("**/data/**", async route => {
+      const filename = route.request().url().split("/").pop().split("?")[0]
+      if (filename.startsWith("courses-")) requests.push(filename)
+      if (filename === "courses-2027a.json") await first.promise
+      await route.fulfill({ json: filename === "info.json" ? { currentSemester: "2027a", semesters: { "2027a": {}, "2027b": {} } }
+        : filename === "annual-groups.json" ? annual : filename.startsWith("courses-") ? catalog : {} })
+    })
+    await page.addInitScript(() => localStorage.setItem("Dib It", JSON.stringify({ semester: "2027a", tab: "schedule", courses: {} })))
+    const settled = page.waitForResponse(/annual-groups/)
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await settled
+    await page.waitForTimeout(300)
+    assert.deepEqual(requests, ["courses-2027a.json"], "the shown semester is downloaded alone")
+    first.resolve()
+    await page.waitForResponse(/courses-2027b/)
+    await page.close()
+  }
+
   const exporting = async () => {
     const { page, consider, finish } = await open([core, maybe(ELECTIVE, "01")])
     const menu = async name => {
@@ -335,7 +357,7 @@ try {
 
   await Promise.all([marking(1280), marking(390), alerts(1280), alerts(390)])
   await Promise.all([clashes(), examsTab(), plan()])
-  await Promise.all([yearly(), otherSemester(), exporting(), readable("apple"), readable("google")])
+  await Promise.all([yearly(), otherSemester(), exporting(), readable("apple"), readable("google"), loading()])
   console.log("PASS considered courses: marking, saved order, addition alert, red and quiet clashes, exams, study plan, annual courses, calendar, forms, dark and print, 390px")
 } finally {
   await browser?.close()

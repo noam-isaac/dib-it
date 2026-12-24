@@ -91,7 +91,8 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
   const sure = sureCourses(currentCourses)
   const considered = consideredCourses(currentCourses)
   const other = semester && otherSemester(semester)
-  const otherCatalog = useCatalog(other, dibIt.customCourses)
+  // The other semester waits for the shown one, so it cannot slow down the first display.
+  const otherCatalog = useCatalog(catalogReady ? other : undefined, dibIt.customCourses)
   const findClashes = useMemo(() => (pick = (courses: DibItCourse[], _semester: string) => courses) => {
     const part = (key: string, catalog: typeof courseInfo) => ({ semester: key, catalog, courses: pick(dibIt.courses?.[key] ?? [], key) })
     return scheduleClashes(part(semester, courseInfo), otherCatalog.ready ? part(other, otherCatalog.courses) : undefined,

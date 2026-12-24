@@ -57,6 +57,23 @@ test("marking a course before its year is classified reaches the other semester 
   expect(decided.plans[0]!.pendingAnnualChanges).toBeUndefined()
 })
 
+test("a mark that waits for classification changes nothing but the mark, and the last one wins", () => {
+  const id = "12345678"
+  const resolve = (year: string, groups: string[][], ...marks: [string, boolean][]) => {
+    const semesters = [`${year}a`, `${year}b`]
+    const start = normalizePlans({ semester: semesters[0], courses: Object.fromEntries(semesters.map((semester, index) => [semester, [{ id, groups: groups[index]! }]])) })
+    const waiting = marks.reduce((workspace, [part, value]) =>
+      updateActivePlan(workspace, setConsidered(activePlanView(workspace), year + part, id, value), {}, year + part), start)
+    acceptAnnualFeed({ version: 1, years: { [year]: data } })
+    // Group "03" belongs to one semester only. The mark does not have to wait for the catalogs.
+    const plan = reconcileActivePlan(waiting, {}).plans[0]!
+    expect(plan.pendingAnnualChanges).toBeUndefined()
+    return Object.values(plan.courses!).flat()
+  }
+  expect(resolve("2086", [["03"], []], ["a", true])).toEqual([{ id, groups: ["03"], considering: true }, { id, groups: [], considering: true }])
+  expect(resolve("2087", [["01"], ["01"]], ["a", true], ["b", true], ["b", false])).toEqual([{ id, groups: ["01"] }, { id, groups: ["01"] }])
+})
+
 test("a deferred edit to a course confirmed nonannual never changes the other semester", () => {
   const before = { "2096a": [{ id: "87654321", groups: ["02"] }], "2096b": [{ id: "87654321", groups: ["02"] }] }
   const view = { semester: "2096a", courses: { ...before, "2096a": [] } }
