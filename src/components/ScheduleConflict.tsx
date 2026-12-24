@@ -73,7 +73,7 @@ const selectionDescription = (course: DibItCourse) =>
   ].join(" · ")
 const pendingDescription = (
   change: NonNullable<SchedulePlan["pendingAnnualChanges"]>[number],
-) => change.marked ? `${semesterName(change.semester)}: שינוי הסימון בשיקול` :
+) => change.marked ? `${semesterName(change.semester)}: שינוי הסימון ״אולי״` :
   [
     `${semesterName(change.semester)}: ${change.groups === null ? "הסרת הקורס" : `קבוצות ${change.groups.join(", ") || "ללא בחירה"}`}`,
     ...(change.changedGroups
@@ -168,7 +168,7 @@ const fieldLabels: Record<string, string> = {
   name: "שם המערכת",
   color: "צבע",
   studyPlanCategory: "קטגוריה בתוכנית הלימודים",
-  considering: "בשיקול",
+  considering: "סימון ״אולי״",
   awaitingClassification: "ממתין לסיווג",
   school: "חוג",
   studyPlan: "תוכנית לימודים",

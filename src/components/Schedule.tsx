@@ -22,15 +22,12 @@ interface CourseEvent extends CalendarEvent {
   day: string | undefined
   considering: boolean
   mark: string
-  /** A considered course that shares hours with a sure one. */
-  loud: boolean
 }
 
-/** A considered course is a paler version of the same tile; index.css does the parts inside it.
- * An outline marks its clash with a sure course, because it stays above the tile's own colors. */
+/** A considered course is a paler version of the same tile; index.css does the parts inside it. */
 const tileStyle = (name: "google" | "apple") => ({
   eventTiles: (event: CalendarEvent, theme: ScheduleTheme): CSSProperties => {
-    const { considering, mark, loud } = event as CourseEvent
+    const { considering, mark } = event as CourseEvent
     const base = baseThemes[name].style?.eventTiles
     // The Apple theme draws its fill inside the tile, where only index.css reaches.
     const pale = { "--considered": mark, color: "var(--mantine-color-text)", ...name === "google"
@@ -38,7 +35,6 @@ const tileStyle = (name: "google" | "apple") => ({
     return {
       ...typeof base === "function" ? base(event, theme) : base,
       ...considering ? pale : {},
-      ...loud ? { outline: "1.5px solid var(--mantine-color-red-6)", outlineOffset: -1.5 } : {},
     }
   },
 })
@@ -92,7 +88,7 @@ const Schedule = ({ exportRef }: { exportRef: Ref<HTMLDivElement> }) => {
 
   const currentCourses = allCourses(dibIt, dibIt.semester)
 
-  const lessons = currentCourses.flatMap(course => selectedGroups(course, courseInfo[course.id])
+  const events = currentCourses.flatMap(course => selectedGroups(course, courseInfo[course.id])
     .flatMap(group => group.status === "ready" ? (group.data.lessons ?? []).flatMap(lesson => {
       const times = lesson.time?.split("-")
       if (times?.length !== 2) return []
@@ -110,8 +106,6 @@ const Schedule = ({ exportRef }: { exportRef: Ref<HTMLDivElement> }) => {
         mark: getMarkColor(course),
       }]
     }) : []))
-  const events = lessons.map((event): CourseEvent => ({ ...event, loud: event.considering && lessons.some(other => !other.considering && other.id !== event.id
-    && other.day === event.day && other.startTime < event.endTime && event.startTime < other.endTime) }))
   const data: DaySchedule<CourseEvent>[] = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"].map((name, day) => ({
     name, events: events.filter(event => event.day === "אבגדהו"[day]),
   }))
@@ -141,7 +135,7 @@ const Schedule = ({ exportRef }: { exportRef: Ref<HTMLDivElement> }) => {
           הבחירות נשמרו, אך לא ניתן להציג את השיעורים או לייצא עד לתיקון הנתונים או ביטול הבחירה בקבוצות אלה.
         </p>}
         {consideredConflicts.length > 0 && <p style={{ padding: 8, fontSize: 13 }}>
-          קורסים בשיקול שלא ניתן להציג את כל שיעוריהם, כי הנתונים סותרים במקור: {consideredConflicts.join(", ")}.
+          לא ניתן להציג את כל השיעורים של קורסים שסומנו ״אולי״, כי הנתונים סותרים במקור: {consideredConflicts.join(", ")}.
         </p>}
         <ScheduleView
           darkMode={colorScheme === "dark"}

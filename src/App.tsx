@@ -125,7 +125,7 @@ const App = () => {
                     <div style={{ flexGrow: 1 }} />
                     <div style={{ flex: "none", lineHeight: 1.2 }}>
                       <p style={{ fontSize: 22 }}>שעות: {catalogReady ? hours : "—"}{catalogReady && conflicts.length > 0 && " (חלקי)"}</p>
-                      {catalogReady && consideredHours > 0 && <p style={{ fontSize: 13 }}>ועוד {consideredHours} בשיקול</p>}
+                      {catalogReady && consideredHours > 0 && <p style={{ fontSize: 13 }}>ועוד {consideredHours} אולי</p>}
                     </div>
                   </div>
                   {!catalogReady ? (

@@ -86,7 +86,7 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
             <span style={{ color: getColor(course) }}>
               {courseInfo[course.id]?.name}
             </span>
-            {isConsidered(course) && <Text span c="dimmed" size="sm"> (בשיקול)</Text>}
+            {isConsidered(course) && <Text span c="dimmed" size="sm"> (אולי)</Text>}
             {type && ` · ${type}`}
           </p>
         ))}
@@ -141,7 +141,7 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
               return (
                 <Tooltip
                   label={
-                    (exams.every(exam => isConsidered(exam.course)) ? "מבחנים בשיקול: " : "התנגשות בין ") +
+                    (exams.every(exam => isConsidered(exam.course)) ? "מבחנים בקורסי ״אולי״: " : "התנגשות בין ") +
                     exams.map((e) => courseInfo[e.course.id]?.name).join(", ")
                   }
                 >

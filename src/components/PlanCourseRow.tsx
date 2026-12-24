@@ -135,7 +135,7 @@ const PlanCourseRow = ({
           <Button variant="default" size="xs" leftSection={<i className="fa-solid fa-plus" aria-hidden="true" />} onClick={() => onAdd(false)}>
             הוספה
           </Button>
-          <Button variant="default" size="xs" onClick={() => onAdd(true)}>לשיקול</Button>
+          <Button variant="default" size="xs" onClick={() => onAdd(true)}>אולי?</Button>
         </Button.Group>
       )}{" "}
       {!info && (
@@ -145,7 +145,7 @@ const PlanCourseRow = ({
       )}{" "}
       {considering && (
         <Badge className="plan-badge" variant="default" style={{ borderStyle: "dashed" }}>
-          בשיקול
+          אולי
         </Badge>
       )}{" "}
       {!considering && (included || status.taken) && (

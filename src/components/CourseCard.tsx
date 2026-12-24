@@ -218,8 +218,8 @@ const CourseCard = ({ id, semester, compactView, clashes, courseName }: CourseCa
         >
           {arrows(textColor)}
         </div>
-        <Tooltip label="עוד לא החלטתם? העברה לקורסים שבשיקול">
-          <Button ref={markRef} size="compact-xs" variant="transparent" color={textColor} flex="none" onClick={event => mark(event, true)}>לשיקול</Button>
+        <Tooltip label="עוד לא החלטתם? העברה לקורסי ״אולי״">
+          <Button ref={markRef} size="compact-xs" variant="transparent" color={textColor} flex="none" onClick={event => mark(event, true)}>אולי?</Button>
         </Tooltip>
         <Tooltip label="הסרת הקורס">
           <ActionIcon

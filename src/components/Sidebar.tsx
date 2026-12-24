@@ -228,7 +228,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
               disabled={!catalogReady || hasCatalogConflicts}
               leftSection={<i className="fa-solid fa-calendar" aria-hidden="true" />}
               onClick={async () => {
-                const omitted = considered.length ? `הקורסים בשיקול לא נכללו: ${considered.map(course => courseName(course.id)).join(", ")}.` : ""
+                const omitted = considered.length ? `קורסים שסומנו ״אולי״ לא נכללו: ${considered.map(course => courseName(course.id)).join(", ")}.` : ""
                 if (!sure.length && omitted) {
                   notifications.show({ title: "אין קורסים בטוחים לייצוא", message: omitted, color: "yellow", style: { direction: "rtl" } })
                   return
@@ -373,10 +373,10 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
         <ClashNotes calm clashes={alert.clashes} semester={semester} courseName={courseName} />
         <Group gap={6} mt={8}>
           <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
-            setConsidered(view, semester, alert.id, true))}>סימון בשיקול</Button>
+            setConsidered(view, semester, alert.id, true))}>סימון ״אולי״</Button>
           {blocker && <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
             blocker.semesters.reduce((marked, key) => setConsidered(marked, key, blocker.id, true),
-              setConsidered(view, semester, alert.id, true)))}>שניהם בשיקול</Button>}
+              setConsidered(view, semester, alert.id, true)))}>שניהם ״אולי״</Button>}
           <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
             removeCourse(view, semester, alert.id))}>ביטול ההוספה</Button>
         </Group>
@@ -385,7 +385,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
       <div id="course-list" ref={listRef} tabIndex={-1} role="group" aria-label="הקורסים במערכת" aria-busy={!catalogReady}>
       {catalogReady && [
         ...sure.map(card),
-        considered.length > 0 && <h3 key="considered" className="considered-heading">בשיקול ({considered.length})</h3>,
+        considered.length > 0 && <h3 key="considered" className="considered-heading">אולי ({considered.length})</h3>,
         ...considered.map(card),
       ]}
       </div>

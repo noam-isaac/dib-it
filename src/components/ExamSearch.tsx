@@ -171,7 +171,7 @@ const ExamSearch = ({ initialDate }: { initialDate: string }) => {
                     {exam.course.id}
                     {selected &&
                     isCourseScheduled(selected, info[exam.course.id])
-                      ? isConsidered(selected) ? " · בשיקול" : " · במערכת שלי"
+                      ? isConsidered(selected) ? " · אולי" : " · במערכת שלי"
                       : ""}
                   </Text>
                 </div>
