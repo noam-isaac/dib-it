@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved, savesFinished } from "./saved-workspace.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
@@ -22,16 +23,16 @@ const server = await createServer({
     name: "stale-snapshot-negative-control", enforce: "pre",
     transform(code, id) {
       if (!id.endsWith("/src/models.ts")) return
-      const boundary = "updateDibIt(change, view.activePlanId, view.semester)"
+      const boundary = "saveEdit(change, view.activePlanId, view.semester)"
       assert.ok(code.includes(boundary))
-      return code.replace(boundary, "updateDibIt(() => change(view), view.activePlanId, view.semester)")
+      return code.replace(boundary, "saveEdit(() => change(view), view.activePlanId, view.semester)")
     },
   }] : [],
   define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
   cacheDir: `node_modules/.vite-test-atomic-stress-${engine}`,
   server: { host: "127.0.0.1", port: 0 },
 })
-const read = page => page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")))
+const read = page => evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")))
 const selected = workspace => workspace.plans.find(plan => plan.id === workspace.activePlanId).courses["2026a"]
 const groups = (workspace, id) => selected(workspace).find(course => course.id === id)?.groups
 const checkbox = (page, id, group) => page.locator(`#course-${id}`).getByRole("checkbox", { name: `קבוצה ${group}`, exact: true })
@@ -193,7 +194,7 @@ try {
     }
 
     await reset()
-    const saved = await page.evaluate(() => localStorage.getItem("Dib It"))
+    const saved = await evaluateSaved(page, () => localStorage.getItem("Dib It"))
     await page.evaluate(() => {
       const original = Storage.prototype.setItem
       Storage.prototype.setItem = function (key, value) {
@@ -203,11 +204,12 @@ try {
     })
     await checkbox(page, ids[0], "01").click()
     await page.waitForFunction(id => document.querySelector(`#course-${id} input[type=checkbox]`).checked, ids[0])
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), saved, "failed write keeps saved bytes")
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), saved, "failed write keeps saved bytes")
     assert.equal(await checkbox(page, ids[0], "01").isChecked(), true, "failed write keeps the rendered selection")
     await page.getByRole("button", { name: "הגדרות", exact: true }).click()
+    await savesFinished(page)
     assert.equal(await page.locator("#export-content input[type=file]").count(), 0, "failed tab write keeps the rendered screen")
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), saved)
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), saved)
     assert.ok(errors.some(message => message.includes("Atomic stress: storage quota exceeded")), "the failure injection reached the real storage write")
     assert.deepEqual(errors.filter(message => !message.includes("Atomic stress: storage quota exceeded")), [])
     await context.close()

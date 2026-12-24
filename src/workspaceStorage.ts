@@ -2,6 +2,7 @@ import { z } from "zod"
 import { legacyWorkspaceKeys, MIGRATION_RECOVERY_KEY } from "./preferences"
 import { decodeWorkspace, UnsupportedWorkspaceVersionError, workspaceVersion } from "./workspaceFormat"
 import type { PlanWorkspace } from "./plans"
+import { WorkspaceSaveError } from "./workspaceLock"
 
 export type WorkspaceImportSource = { kind: "file" | "google"; raw: string }
 type Source = { primary: string | null; legacy: Record<string, string>; receipt: string | null }
@@ -131,7 +132,8 @@ export const writeWorkspace = (workspace: PlanWorkspace, incoming?: WorkspaceImp
     // Bounded journal: staging cannot erase the recovery copy from the previous successful migration.
     localStorage.setItem(MIGRATION_RECOVERY_KEY, JSON.stringify({ ...journal, pending: { target: serialized, package: recovery } }))
   }
-  // ponytail: this observes intervening changes; simultaneous tabs still need transactional storage.
+  // Tabs take turns through inWorkspaceLock. This still catches an older open version of the site
+  // and browsers without Web Locks, although only when their change is already visible here.
   if (sourceKey(captureSource()) !== sourceKey(source))
     throw new Error("הנתונים השתנו בזמן השמירה. השינוי לא נשמר; נסו שוב מול העותק המעודכן.")
   localStorage.setItem(workspaceKey, serialized)
@@ -149,7 +151,7 @@ export const writeWorkspace = (workspace: PlanWorkspace, incoming?: WorkspaceImp
 }
 
 export const reportWorkspaceSaveError = (error: unknown) => {
-  const detail = error instanceof UnsupportedWorkspaceVersionError ? error.message
+  const detail = error instanceof UnsupportedWorkspaceVersionError || error instanceof WorkspaceSaveError ? error.message
     : "השינוי לא נשמר במכשיר. הנתונים הקודמים נשמרו; הורידו גיבוי ונסו שוב לאחר פינוי מקום בדפדפן."
   try { window.dispatchEvent(new CustomEvent<string>("workspace-save-error", { detail })) }
   catch { /* Reporting must not replace the original storage error. */ }

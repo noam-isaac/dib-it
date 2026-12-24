@@ -23,9 +23,9 @@ export const useCatalog = (semester?: string, custom?: Record<string, SemesterCo
       if (cancelled) return
       setResult({ semester, attempt, failed: false })
       if (active) {
-        reconcileCatalogs()
+        await reconcileCatalogs()
         const other = semester.slice(0, 4) + (semester.endsWith("a") ? "b" : "a")
-        void loadSemesterCourses(other).then(() => { if (!cancelled) reconcileCatalogs() }).catch(() => {})
+        void loadSemesterCourses(other).then(() => cancelled ? undefined : reconcileCatalogs()).catch(() => {})
       }
     }
     void load().catch(() => { if (!cancelled) setResult({ semester: semester ?? "", attempt, failed: true }) })

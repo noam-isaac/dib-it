@@ -25,6 +25,7 @@ import {
 } from "./localSchedule"
 import { prepareWorkspace } from "./models"
 import { workspaceVersion, withCatalogSourceOrder } from "./workspaceFormat"
+import { inWorkspaceLock } from "./workspaceLock"
 
 const envelope = z.strictObject({
   protocol: z.union([z.literal(2), z.literal(3)]),
@@ -201,13 +202,10 @@ export const exchangeGoogleCopy = async (
       },
     }
   })
-  if (result.confirmedPendingOnly) clearPendingUpload(uid)
+  // Google already committed. Leaving the acknowledged record behind is safe, so this cannot fail the exchange.
+  if (result.confirmedPendingOnly)
+    await inWorkspaceLock(() => clearPendingUpload(uid)).catch(() => {})
   return { before: result.before, after: result.after }
-}
-
-const readReadyLocalCopy = () => {
-  retryPendingSyncReceipt()
-  return readLocalCopy()
 }
 
 export const googleSyncOptions = (
@@ -216,20 +214,23 @@ export const googleSyncOptions = (
   enabled: () => boolean = () => true,
 ): SyncOptions => ({
   uid,
-  read: readReadyLocalCopy,
+  settle: () => inWorkspaceLock(retryPendingSyncReceipt),
+  read: readLocalCopy,
   prepare: prepareWorkspace,
   status,
   exchange: (decide) => exchangeGoogleCopy(uid, decide, enabled),
-  accept: async (expected, copy, apply, active) =>
-    acceptGoogleCopy(
-      expected,
-      uid,
-      copy,
-      apply,
-      // Receipt-only completion cannot replace user data, and has its own newer-receipt guard.
-      () =>
-        !apply ||
-        apply === "deferred-merge" ||
-        (active() && enabled() && auth?.currentUser?.uid === uid),
+  accept: (expected, copy, apply, active) =>
+    inWorkspaceLock(() =>
+      acceptGoogleCopy(
+        expected,
+        uid,
+        copy,
+        apply,
+        // Receipt-only completion cannot replace user data, and has its own newer-receipt guard.
+        () =>
+          !apply ||
+          apply === "deferred-merge" ||
+          (active() && enabled() && auth?.currentUser?.uid === uid),
+      ),
     ),
 })

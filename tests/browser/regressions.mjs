@@ -2,6 +2,7 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 // Synthetic state and intercepted catalogs: no account or live backup is used.
 const courseId = "01022314"
@@ -107,7 +108,7 @@ try {
     for await (const chunk of calendar) chunks.push(chunk)
     assert.equal(Buffer.concat(chunks).toString().match(/BEGIN:VEVENT/g).length, 17) // 14 Sundays + 3 exams
 
-    const before = await page.evaluate(() => localStorage.getItem("Dib It"))
+    const before = await evaluateSaved(page, () => localStorage.getItem("Dib It"))
     for (const invalid of [
       { unrelated: true },
       { ...initial, practicedExams: { [courseId]: {} } },
@@ -118,14 +119,14 @@ try {
       await page.getByRole("menuitem").filter({ hasText: /^שחזור מקובץ$/ }).click()
       await (await chooser).setFiles({ name: "invalid.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(invalid)) })
       await page.getByText("הקובץ אינו גיבוי תקין של Dib It.", { exact: true }).first().waitFor()
-      assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), before)
+      assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), before)
       const notice = page.locator(".mantine-Notification-root").filter({ hasText: "השחזור נכשל" })
       await notice.getByRole("button").click()
       await notice.waitFor({ state: "detached" })
     }
     await page.reload()
     await page.waitForSelector(`#course-${courseId}`)
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans.length), 2)
+    assert.equal(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans.length), 2)
 
     await page.evaluate(() => {
       const workspace = JSON.parse(localStorage.getItem("Dib It"))
@@ -191,9 +192,9 @@ try {
     const dialog = page.getByRole("dialog", { name: "שחזור מקובץ" })
     await dialog.getByText("משוחזרת — תיפתח לאחר השחזור", { exact: true }).waitFor()
     if (process.env.DIBIT_SCREENSHOT_DIR) await dialog.screenshot({ path: `${process.env.DIBIT_SCREENSHOT_DIR}/restore-${viewport.width}.png`, animations: "disabled" })
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), before)
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), before)
     await dialog.getByRole("button", { name: "ביטול", exact: true }).click()
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), before)
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), before)
     await restore(incoming)
     const recoveryDownload = page.waitForEvent("download")
     await dialog.getByRole("button", { name: "הורדת גיבוי של המערכות הנוכחיות", exact: true }).click()
@@ -213,7 +214,7 @@ try {
     })
     await dialog.getByRole("button", { name: "החלפת כל המערכות ושחזור", exact: true }).click()
     await dialog.getByText("לא ניתן לשמור את השחזור בדפדפן. המערכות הנוכחיות נשארו כפי שהן.", { exact: true }).waitFor()
-    assert.equal(await page.evaluate(() => localStorage.getItem("Dib It")), before)
+    assert.equal(await evaluateSaved(page, () => localStorage.getItem("Dib It")), before)
     await page.evaluate(() => window.restoreStorageWrites())
     await dialog.getByRole("button", { name: "החלפת כל המערכות ושחזור", exact: true }).click()
     await page.getByText("השחזור הושלם", { exact: true }).waitFor()
@@ -227,7 +228,7 @@ try {
     await dialog.getByRole("button", { name: "החלפת כל המערכות ושחזור", exact: true }).click()
     await checkActivePlan("בדיקה")
     await page.locator(`#course-${courseId}`).getByText(`קורס בדיקה (${courseId})`, { exact: true }).waitFor()
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It"))), savedWorkspace)
+    assert.deepEqual(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It"))), savedWorkspace)
     await page.reload()
     await checkActivePlan("בדיקה")
     if (server) {
@@ -238,17 +239,17 @@ try {
       }, incoming)
       const googleDialog = page.getByRole("dialog", { name: "שחזור מגוגל", exact: true })
       await googleDialog.waitFor()
-      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It"))), savedWorkspace)
+      assert.deepEqual(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It"))), savedWorkspace)
       await googleDialog.getByRole("button", { name: "החלפת כל המערכות ושחזור", exact: true }).click()
       await checkActivePlan("משוחזרת")
-      const googleResult = await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")))
+      const googleResult = await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")))
       assert.equal(googleResult.semester, initial.semester)
       assert.equal(googleResult.tab, initial.tab)
     }
     await restore({ courses: initial.plans[0].courses })
     await dialog.getByRole("button", { name: "החלפת כל המערכות ושחזור", exact: true }).click()
     await checkActivePlan("מערכת השעות שלי")
-    const legacyResult = await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")))
+    const legacyResult = await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")))
     assert.equal(legacyResult.semester, initial.semester)
     assert.equal(legacyResult.plans.length, 1)
     assert.deepEqual(legacyResult.plans[0].courses, initial.plans[0].courses)

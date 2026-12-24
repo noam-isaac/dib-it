@@ -4,8 +4,9 @@ This follow-up to PR #35 improves recovery when a device and Google contain
 different schedule copies. It keeps the existing `Dib It` localStorage key and
 workspace/plan structure. The combined candidate adds a `schemaVersion: 1` marker
 and preserves retired fields at their original locations; see the
-[migration and integration review](combined-schedule-candidate.md). Ordinary edits, plan management, catalog reconciliation,
-initialization, file restores and resets retain their synchronous behavior.
+[migration and integration review](combined-schedule-candidate.md). Every local save, including
+applying a Google copy, now takes turns with other tabs; see
+[simultaneous tabs](simultaneous-tabs.md).
 No dependency was added. This work was incorporated into
 [PR #39](https://github.com/noam-isaac/dib-it/pull/39), merged and deployed on
 2026-10-31. [PR #40](https://github.com/noam-isaac/dib-it/pull/40) then released the
@@ -185,20 +186,20 @@ local input as the ancestor for the next comparison, preserving later local edit
 and remote contributions. Controllers in the same tab finish in order, so restarting
 sync cannot race ahead of a still-pending acknowledgement.
 
-## Accepted limitation: simultaneous local tabs
+## Simultaneous local tabs
 
-Local checks are best-effort snapshots, not a transaction. Two tabs, an older open
-tab, or a background writer can still overwrite a concurrent local change. A
-comparison only helps when both differing copies remain observable; it cannot recover
-an edit already absent from all copies. Browser storage clearing and historical
-recovery are also outside this feature. Downloaded backups remain useful.
+The final local step of a download, merge or acknowledgement runs inside the lock that
+every tab uses for saving. It rechecks the expected contents and receipt there, so an
+edit from another tab is either included in that check or applied after it. Network
+requests stay outside the lock. [Simultaneous tabs](simultaneous-tabs.md) describes the
+design and what remains outside it: browsers without Web Locks, tabs still running an
+older version, and a page closed in the middle of a save.
 
-The user explicitly chose to defer the local persistence rewrite. This change
-contains no Web Locks, IndexedDB migration, isolated workspace namespace or new
-unsupported-browser editing restrictions. No portable local concurrency guarantee
-is claimed. The earlier stress experiments and rejected lock approach remain in
+A comparison only helps when both differing copies remain observable; it cannot recover
+an edit already absent from all copies. Browser storage clearing and historical recovery
+are also outside this feature. Downloaded backups remain useful. An earlier rejected
+approach remains in
 [the investigation snapshot](https://github.com/noam-isaac/dib-it/blob/333deab52c5b3ada105cce912483d18136c6326a/docs/workspace-coordination.md).
-Those forced-simultaneity results are not ordinary-use probabilities.
 
 ## Validation and release
 
@@ -210,7 +211,9 @@ Those forced-simultaneity results are not ordinary-use probabilities.
   storage failure recovery, first-time decisions, file recovery, and sign-out.
   Layout checks cover 320, 390, 768 and 1280 pixel widths.
   `DIBIT_BROWSER=firefox` or `webkit` selects another installed engine.
-  The test deliberately runs without Web Locks.
+  `DIBIT_WEB_LOCKS=off` repeats it as a browser without Web Locks.
+- `node tests/browser/concurrent-tabs.mjs`: a cloud download overlapping another tab's
+  edit, together with the other simultaneous local writers.
 - `bun run test:firebase`: demo-project Firestore emulator checks for competing
   clients, revision enforcement, obsolete writers, account isolation and pending
   upload recovery through the production storage boundary.

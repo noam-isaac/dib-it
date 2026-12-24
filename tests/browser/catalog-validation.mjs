@@ -2,6 +2,7 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
 const id = "08813126"
@@ -38,7 +39,7 @@ try {
     await page.goto(url)
     return page
   }
-  const assertSelections = async page => assert.deepEqual(await page.evaluate(() => {
+  const assertSelections = async page => assert.deepEqual(await evaluateSaved(page, () => {
     const workspace = JSON.parse(localStorage.getItem("Dib It"))
     return workspace.plans?.find(plan => plan.id === workspace.activePlanId)?.courses ?? workspace.courses
   }), selections)
@@ -82,7 +83,7 @@ try {
         assert.equal(requests, 2)
         assert.equal(await retry.count(), 0)
         await assertSelections(page)
-        const practiced = await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).practicedExams)
+        const practiced = await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).practicedExams)
         assert.deepEqual(practiced, { [id]: ["2024aa"] })
         assert.deepEqual(errors, [])
       } finally { await page.close() }

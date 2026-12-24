@@ -32,7 +32,8 @@
   that live test. Automated browser/emulator checks cover those relevant failure
   and transaction boundaries. Native file-picker/system-clipboard behavior and
   Firefox/WebKit print dialogs were not rechecked for these releases.
-- Simultaneous local-tab writes remain deferred. Expanded custom-catalog details
+- Simultaneous local-tab writes were still deferred in these releases; the later fix is
+  described in [simultaneous tabs](simultaneous-tabs.md). Expanded custom-catalog details
   still use dense JSON; recovery retains bounded originals rather than edit history.
 
 The sections below are dated verification snapshots. Their local-only and pending

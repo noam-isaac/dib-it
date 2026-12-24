@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 
 const server = await createServer({
@@ -53,7 +54,7 @@ try {
     const { getWorkspace, setWorkspace } = await import("/src/models.ts")
     setWorkspace(getWorkspace())
   })
-  const read = () => page.evaluate(async () => (await import("/src/models.ts")).getDibIt())
+  const read = () => evaluateSaved(page, async () => (await import("/src/models.ts")).getDibIt())
 
   // An external write is intentionally delivered before React receives its storage event.
   // The already-rendered handler must read that latest data itself.
@@ -158,7 +159,7 @@ try {
     const latest = await read()
     for (const semester of ["2026a", "2026b"]) assert.deepEqual(latest.courses[semester], remove ? [] : [{ id: ids[0], groups: [] }],
       `annual ${remove ? "removal" : "deselection"} follows the rendered semester from an accepted backup`)
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans[0].semester), "2026a", "retired navigation remains available for recovery")
+    assert.equal(await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans[0].semester), "2026a", "retired navigation remains available for recovery")
   }
 
   const guard = await page.evaluate(async () => {
@@ -169,6 +170,7 @@ try {
     setWorkspace(addPlan(getWorkspace(), "Another plan"))
     const before = JSON.stringify(getWorkspace())
     oldCallback(current => ({ ...current, theme: "apple", courses: {} }))
+    await navigator.locks.request("Dib It workspace", () => {})
     return { unchanged: JSON.stringify(getWorkspace()) === before, active: getDibIt().activePlanId, previous }
   })
   assert.equal(guard.unchanged, true, "hook callbacks captured before a plan switch must be rejected")

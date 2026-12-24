@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 const catalogs = JSON.parse(await readFile(new URL("../fixtures/annual-catalogs-2026.json", import.meta.url)))
 const course = { id: "10313103", groups: ["01"] }
@@ -89,7 +90,7 @@ try {
         await page.locator("#course-10313103").getByRole("checkbox").waitFor()
       }
       if (scenario === "switch while pending") {
-        const first = await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans[0])
+        const first = await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans[0])
         assert.equal(first.pendingAnnualChanges.length, 1, "inactive plan's pending edit was lost")
         await page.getByRole("button", { name: "פעולות", exact: true }).click()
         await page.getByRole("menuitem", { name: "מערכות שעות", exact: true }).click()
@@ -102,7 +103,7 @@ try {
         await page.getByRole("textbox", { name: "מערכת שעות", exact: true }).click()
         await page.getByRole("option", { name: "Second", exact: true }).click()
       }
-      const actual = await page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")))
+      const actual = await evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")))
       const active = actual.plans.find(plan => plan.id === actual.activePlanId)
       if (scenario === "delayed deselection") {
         assert.deepEqual(active.courses["2026a"][0].groups, [], "deselected group was selected again after catalog arrival")

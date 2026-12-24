@@ -66,7 +66,9 @@ and review `package.json` and `bun.lock` together. Routine setup, CI, and Vercel
 manager has replaced `node_modules`, remove that generated directory and reinstall
 with the frozen Bun command before testing.
 
-By default, schedules are saved locally in the browser. File backup, restore, and
+By default, schedules are saved locally in the browser. Several open tabs can edit them
+at the same time; see [simultaneous tabs](docs/simultaneous-tabs.md) for how and for the
+remaining limits. File backup, restore, and
 calendar export are available without signing in.
 
 You are **highly encouraged** to send pull requests or feature requests!

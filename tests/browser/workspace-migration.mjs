@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
@@ -19,7 +20,7 @@ const server = await createServer({
   server: { host: "127.0.0.1", port: 0 },
 })
 let browser
-const raw = page => page.evaluate(() => localStorage.getItem("Dib It"))
+const raw = page => evaluateSaved(page, () => localStorage.getItem("Dib It"))
 const stored = async page => JSON.parse(await raw(page))
 const checkbox = (page, group) => page.locator("#course-12345678").getByRole("checkbox", { name: `קבוצה ${group}`, exact: true })
 const downloadText = async pending => {
@@ -65,7 +66,7 @@ try {
     await checkbox(page, "01").waitFor()
     assert.equal(await page.getByRole("textbox", { name: "סמסטר:" }).inputValue(), "תשפ״ו ב'", "workspace navigation wins over retired plan navigation")
     assert.equal(await raw(page), original, "read/normalization does not rewrite the original")
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), recoveryKey), null)
+    assert.equal(await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey), null)
     await checkbox(page, "02").check()
     const changed = await stored(page)
     assert.equal(changed.schemaVersion, 1)
@@ -75,7 +76,7 @@ try {
     assert.deepEqual(changed.plans[0].tab, { obsolete: true })
     assert.deepEqual(changed.note, initial.note)
     assert.deepEqual(changed.plans[0].note, initial.plans[0].note)
-    const preserved = await page.evaluate(key => localStorage.getItem(key), recoveryKey)
+    const preserved = await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey)
     assert.equal(JSON.parse(preserved).committed.storage["Dib It"], original)
     await page.getByRole("button", { name: "פעולות", exact: true }).click()
     const pending = page.waitForEvent("download")
@@ -83,7 +84,7 @@ try {
     const exportedRecovery = JSON.parse(await downloadText(pending))
     assert.equal(exportedRecovery.storage[recoveryKey], preserved, "the preserved original is available through the normal UI")
     await checkbox(page, "02").uncheck()
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), recoveryKey), preserved, "ordinary saves keep the migration original")
+    assert.equal(await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey), preserved, "ordinary saves keep the migration original")
     await page.reload()
     await checkbox(page, "01").waitFor()
     assert.equal(await page.getByRole("textbox", { name: "סמסטר:" }).inputValue(), "תשפ״ו ב'")
@@ -97,10 +98,10 @@ try {
     const { page, context, errors } = await open({ "Dib It": original, "Hidden Tabs": '["practice"]' })
     await page.locator("#schedule-container").waitFor()
     assert.equal(await raw(page), original, "default semester, hidden tab and absent courses are read-only on opening")
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), recoveryKey), null)
+    assert.equal(await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey), null)
     await page.getByRole("button", { name: "מבחנים", exact: true }).click()
     assert.equal((await stored(page)).schemaVersion, 1, "an explicit navigation action can commit the converted copy")
-    assert.equal(JSON.parse(await page.evaluate(key => localStorage.getItem(key), recoveryKey)).committed.storage["Dib It"], original)
+    assert.equal(JSON.parse(await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey)).committed.storage["Dib It"], original)
     assert.deepEqual(errors, [])
     await context.close()
   }
@@ -146,7 +147,7 @@ try {
     await page.getByText("השינוי לא נשמר", { exact: true }).waitFor()
     assert.equal(await raw(page), original, "a preservation or primary failure cannot replace the saved copy")
     assert.equal(await checkbox(page, "02").isChecked(), false)
-    const packageRaw = await page.evaluate(key => localStorage.getItem(key), recoveryKey)
+    const packageRaw = await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey)
     if (failedKey === recoveryKey) assert.equal(packageRaw, null)
     else assert.equal(JSON.parse(packageRaw).pending.package.storage["Dib It"], original, "interrupted commit leaves a recoverable original")
     await page.reload()
@@ -154,7 +155,7 @@ try {
     assert.equal(await raw(page), original, "reload after interrupted migration retains old authority")
     await checkbox(page, "02").check()
     assert.equal((await stored(page)).schemaVersion, 1)
-    assert.equal(JSON.parse(await page.evaluate(key => localStorage.getItem(key), recoveryKey)).committed.storage["Dib It"], original)
+    assert.equal(JSON.parse(await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey)).committed.storage["Dib It"], original)
     assert.ok(errors.some(error => error.includes("migration quota test")))
     assert.deepEqual(errors.filter(error => !error.includes("migration quota test")), [])
     await context.close()
@@ -170,12 +171,12 @@ try {
     await page.getByRole("button", { name: "החלפת כל המערכות ושחזור", exact: true }).waitFor()
     await page.getByRole("button", { name: "ביטול", exact: true }).click()
     assert.equal((await stored(page)).plans[0].name, current.plans[0].name)
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), recoveryKey), null, "canceled import writes no recovery or workspace")
+    assert.equal(await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey), null, "canceled import writes no recovery or workspace")
     await importFile(page, incoming)
     await page.getByRole("button", { name: "החלפת כל המערכות ושחזור", exact: true }).click()
     await page.getByRole("dialog").waitFor({ state: "hidden" })
     assert.equal((await stored(page)).plans[0].name, "מיובאת")
-    const recovered = JSON.parse(await page.evaluate(key => localStorage.getItem(key), recoveryKey)).committed
+    const recovered = JSON.parse(await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey)).committed
     assert.equal(recovered.incoming.raw, incoming, "file whitespace and original values survive conversion")
     assert.equal(recovered.storage["Dib It"], JSON.stringify(current))
     const before = await raw(page)
@@ -211,7 +212,7 @@ try {
     await page.getByRole("button", { name: "איפוס המערכות במכשיר", exact: true }).click()
     await page.locator("#schedule-container").waitFor()
     assert.equal(await raw(page), null, "confirmed reset removes data; initial display does not recreate a saved workspace")
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), recoveryKey), null)
+    assert.equal(await evaluateSaved(page, key => localStorage.getItem(key), recoveryKey), null)
     assert.deepEqual(errors, [])
     await context.close()
     console.log(`PASS ${engine}: unsupported/ambiguous input recovery download and explicit reset`)

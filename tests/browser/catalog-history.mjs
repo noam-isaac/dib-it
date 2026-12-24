@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, firefox, webkit } from "playwright"
 import { createServer } from "vite"
+import { evaluateSaved } from "./saved-workspace.mjs"
 
 const history = JSON.parse(await readFile(new URL("../fixtures/catalog-history.json", import.meta.url)))
 const manifest = JSON.parse(await readFile(new URL("../../src/assets/registration-template.json", import.meta.url)))
@@ -53,7 +54,7 @@ try {
     assert.equal(await page.locator("#schedule-container").getByText("צרפתית למתחילים (שיעור ותרגיל)", { exact: true }).count(), 2)
     const other = semester.slice(0, 4) + (semester.endsWith("a") ? "b" : "a")
     await page.waitForFunction(other => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses[other]?.[0]?.groups?.includes("01"), other)
-    const readCourses = () => page.evaluate(() => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses)
+    const readCourses = () => evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses)
     assert.deepEqual(Object.keys(await readCourses()).sort(), [semester, other].sort())
     await page.locator("#semester-selector").click()
     await page.getByRole("option").nth(semesters.indexOf(other)).click()
