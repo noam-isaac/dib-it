@@ -26,8 +26,8 @@ export const getDefaultColor = (course: DibItCourse): string => {
   return hash.hex(course.id)
 }
 
-/** A thin line needs more contrast than a fill: mixing in the text color keeps it visible on light, dark and printed pages. */
-export const getOutlineColor = (course: DibItCourse) => `color-mix(in srgb, ${getColor(course)} 55%, currentColor)`
+/** For small or pale marks: a little of the text color keeps a very dark or very light course color visible on the page. */
+export const getMarkColor = (course: DibItCourse) => `color-mix(in srgb, ${getColor(course)} 78%, currentColor)`
 
 export const downloadFile = (filename: string, contents: string) => {
   const element = document.getElementById("download") as HTMLAnchorElement

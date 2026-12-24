@@ -1,8 +1,8 @@
-import { useEffect, useRef, type MouseEvent } from "react"
+import { useEffect, useRef, useState, type MouseEvent } from "react"
 import { useCourseFocus } from "../CourseFocusContext"
 import { dataUrls } from "../dataUrls"
 import { allTimeCoursesSchema, gradesSchema } from "../schemas"
-import { consideredCourses, isConsidered, moveCourse, removeCourse, setConsidered, sureCourses } from "../considering"
+import { allCourses, changeCourse, isConsidered, moveCourse, removeCourse, setConsidered } from "../considering"
 import type { CourseClashes } from "../scheduleClashes"
 import ClashNotes from "./ClashNotes"
 import { ActionIcon, Alert, Loader, Badge, Button, Checkbox, ColorInput, Tooltip } from "@mantine/core"
@@ -10,25 +10,26 @@ import { useCourseInfo } from "../CourseInfoContext"
 import { useURLValue } from "../hooks"
 import { useDibIt } from "../models"
 import { annualGroupIds } from "../annualCourses"
+import { selectedGroups } from "../catalog"
 import {
   checkPrerequisites,
   getColor,
   getDefaultColor,
-  getOutlineColor,
+  getMarkColor,
   getPastAndPresentCourses,
   SEMESTERS_TO_NUMBER,
   sumHours,
 } from "../utilities"
 
 export interface CourseCardProps {
-  index: number
+  id: string
   semester: string
   compactView: boolean
   clashes: CourseClashes | undefined
   courseName: (id: string) => string
 }
 
-const CourseCard = ({ index, semester, compactView: compactSetting, clashes, courseName }: CourseCardProps) => {
+const CourseCard = ({ id, semester, compactView, clashes, courseName }: CourseCardProps) => {
   const [allTimeCourseInfo, loadingCourses, courseLoad] = useURLValue(
     dataUrls.courses, allTimeCoursesSchema
   )
@@ -36,18 +37,21 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
     dataUrls.grades, gradesSchema
   )
   const [dibIt, setDibIt] = useDibIt()
-  const courses = dibIt.courses?.[semester] ?? []
-  const course = courses[index]
+  const course = allCourses(dibIt, semester).find(course => course.id === id)
 
   const courseInfo = useCourseInfo()
+  const [open, setOpen] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const groupRef = useRef<HTMLInputElement>(null)
   const markRef = useRef<HTMLButtonElement>(null)
   const marked = useRef<"keyboard" | "pointer">(undefined)
   const { request, complete } = useCourseFocus()
+  const considering = !!course && isConsidered(course)
   const ready = !loadingCourses && !loadingGrades && !courseLoad.failed && !gradeLoad.failed
   useEffect(() => {
     if (!ready || !request || request.courseId !== course?.id || !cardRef.current) return
+    // The groups of a considered course are folded away; show them first.
+    if (considering && !open) return setOpen(true)
     // A later interaction (including opening a dialog) cancels the pending focus.
     if (document.activeElement === request.origin) {
       cardRef.current.scrollIntoView({ behavior: "smooth", block: "center" })
@@ -55,8 +59,7 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
       if (request.highlight) cardRef.current.animate([{ scale: 1 }, { scale: 1.03 }, { scale: 1 }], { duration: 500 })
     }
     complete(request)
-  }, [ready, request, course?.id, complete])
-  const considering = !!course && isConsidered(course)
+  }, [ready, request, course?.id, complete, open, considering])
   useEffect(() => {
     // Marking moves the card to the other group and replaces the pressed button, so continue from the new one.
     // A pointer user keeps the place in the list.
@@ -73,13 +76,10 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
 
   const courseColor = getColor(course)
   const hasHours = sumHours(courseInfo, { semester, courses: { [semester]: [course] } }) > 0
-  const compactView = compactSetting || considering
-  const group = considering ? consideredCourses(courses) : sureCourses(courses)
+  const group = (considering ? dibIt.considered : dibIt.courses)?.[semester] ?? []
   const position = group.indexOf(course)
-  const move = (step: 1 | -1) => setDibIt(current => ({ ...current, courses: { ...current.courses,
-    [semester]: moveCourse(current.courses?.[semester] ?? [], course.id, step),
-  } }))
-  const textColor = hasHours && !considering ? "white" : "var(--mantine-color-text)"
+  const move = (step: 1 | -1) => setDibIt(current => moveCourse(current, semester, course.id, step))
+  const textColor = hasHours ? "white" : "var(--mantine-color-text)"
 
   let sum = 0
   let count = 0
@@ -113,6 +113,76 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
     (courseId) => `${allTimeCourseInfo[courseId]?.name} (${courseId})`
   )
 
+  const groupList = <>
+    {[...courseInfo[course.id]?.groups.values() ?? []].map((group, groupIndex) => (
+      <div
+        key={group.group}
+        style={{ display: "flex", alignItems: "center" }}
+      >
+        <Checkbox
+          ref={groupIndex === 0 ? groupRef : undefined}
+          aria-label={`קבוצה ${group.group}${annualGroups.includes(group.group!) ? " — שנתית, מסונכרנת בין סמסטר א׳ וב׳" : ""}`}
+          styles={{ input: { cursor: "pointer" } }}
+          ml={10}
+          checked={course.groups?.includes(group.group) ?? false}
+          onChange={(event) => {
+            const checked = event.currentTarget.checked
+            setDibIt(current => changeCourse(current, semester, course.id, item => ({ ...item,
+              groups: checked ? [...new Set([...item.groups ?? [], group.group])] : item.groups?.filter(id => id !== group.group) ?? [],
+            })))
+          }}
+        />
+        {group.status === "ready" ? <span>{group.group} ({group.data.lessons?.[0]?.type ?? ""}): {group.data.lecturer}</span>
+          : <span role="status">{group.group}: נתונים סותרים במקור — לא ניתן להציג שיעורים</span>}
+        {annualGroups.includes(group.group!) && (
+          <Tooltip label="קבוצה שנתית — הבחירה מסונכרנת בין סמסטר א׳ וב׳ באותה מערכת שעות">
+            <Badge size="sm" ms={6}>שנתי</Badge>
+          </Tooltip>
+        )}
+      </div>
+    ))}
+    {!!courseInfo[course.id]?.unidentifiedGroups.length && <p role="status">במקור מופיעות קבוצות ללא מספר; לא ניתן לבחור אותן.</p>}
+  </>
+  const name = courseInfo[course.id]?.name ?? allTimeCourseInfo[course.id]?.name ?? "קורס לא זמין בסמסטר"
+  const remove = () => setDibIt(current => removeCourse(current, semester, course.id))
+  const arrows = (color: string) => <>
+    {position !== 0 && <ActionIcon variant="transparent" color={color} aria-label="הזזת הקורס למעלה"
+      className="fa-solid fa-chevron-up" onClick={() => move(-1)} />}
+    {position !== group.length - 1 && <ActionIcon variant="transparent" color={color} aria-label="הזזת הקורס למטה"
+      className="fa-solid fa-chevron-down" onClick={() => move(1)} />}
+  </>
+
+  if (considering) {
+    const groups = selectedGroups(course, courseInfo[course.id])
+    const missing = !groups.length ? "עוד לא נבחרו קבוצות" : groups.some(({ status }) => status !== "ready") ? "נתונים סותרים במקור — חלק מהשיעורים לא מוצגים"
+      : !hasHours && "ללא שעות במערכת"
+    return (
+      <div ref={cardRef} id={`course-${course.id}`} className="considered">
+        <div className="considered-line">
+          <button type="button" className="considered-name" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <span className="considered-dot" style={{ background: getMarkColor(course) }} />
+            <span>{name}</span>
+          </button>
+          <Tooltip label="החלטתם? העברה לקורסים הבטוחים">
+            <Button ref={markRef} size="compact-xs" variant="subtle" color="gray" flex="none" aria-label="סימון כבטוח" onClick={event => mark(event, false)}>בטוח</Button>
+          </Tooltip>
+          <Tooltip label="הסרת הקורס">
+            <ActionIcon variant="subtle" color="gray" size="sm" aria-label="הסרת הקורס" onClick={remove}>
+              <i className="fa-solid fa-trash" aria-hidden="true" style={{ fontSize: 12 }} />
+            </ActionIcon>
+          </Tooltip>
+        </div>
+        {clashes && <ClashNotes clashes={clashes} semester={semester} courseName={courseName} />}
+        {!!clashes?.considered.length && <div className="clash-line">מתנגש עם {clashes.considered.map(courseName).join(", ")}</div>}
+        {missing && !open && <div className="clash-line">{missing}</div>}
+        {open && <div className="considered-details">
+          <div className="clash-line"><span>{course.id}</span><span>{arrows("gray")}</span></div>
+          {groupList}
+        </div>}
+      </div>
+    )
+  }
+
   return (
     <div
       ref={cardRef}
@@ -120,9 +190,9 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
       key={course.id}
       className="card"
       style={{
-        backgroundColor: hasHours && considering ? `color-mix(in srgb, ${courseColor} 12%, var(--mantine-color-default))` : hasHours ? courseColor : "var(--mantine-color-default)",
-        boxShadow: hasHours && !considering ? `${courseColor}77 0px 5px 4px 0px` : "none",
-        border: hasHours && considering ? `2px dashed ${getOutlineColor(course)}` : hasHours ? "2px solid transparent" : "2px dashed var(--mantine-color-dimmed)",
+        backgroundColor: hasHours ? courseColor : "var(--mantine-color-default)",
+        boxShadow: hasHours ? `${courseColor}77 0px 5px 4px 0px` : "none",
+        border: hasHours ? "2px solid transparent" : "2px dashed var(--mantine-color-dimmed)",
         color: textColor,
         padding: 8,
         borderRadius: 10,
@@ -136,7 +206,7 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
           marginBottom: 5,
         }}
       >
-        <b>{`${courseInfo[course.id]?.name ?? allTimeCourseInfo[course.id]?.name ?? "קורס לא זמין בסמסטר"} (${course.id})`}</b>
+        <b>{`${name} (${course.id})`}</b>
         <div style={{ flexGrow: 1 }} />
         <div
           style={{
@@ -146,46 +216,20 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
             fontSize: 12,
           }}
         >
-          {position !== 0 && (
-            <ActionIcon
-              variant="transparent" color={textColor} aria-label="הזזת הקורס למעלה"
-              className="fa-solid fa-chevron-up"
-              style={{ cursor: "pointer" }}
-              onClick={() => move(-1)}
-            />
-          )}
-          {position !== group.length - 1 && (
-            <ActionIcon
-              variant="transparent" color={textColor} aria-label="הזזת הקורס למטה"
-              className="fa-solid fa-chevron-down"
-              style={{
-                cursor: "pointer",
-              }}
-              onClick={() => move(1)}
-            />
-          )}
+          {arrows(textColor)}
         </div>
-        {!considering && <Tooltip label="עוד לא החלטתם? סימון הקורס בשיקול">
-          <Button ref={markRef} size="compact-xs" variant="transparent" color={textColor} flex="none"
-            leftSection={<i className="fa-solid fa-arrow-down" aria-hidden="true" />} onClick={event => mark(event, true)}>לשיקול</Button>
-        </Tooltip>}
+        <Tooltip label="עוד לא החלטתם? העברה לקורסים שבשיקול">
+          <Button ref={markRef} size="compact-xs" variant="transparent" color={textColor} flex="none" onClick={event => mark(event, true)}>לשיקול</Button>
+        </Tooltip>
         <Tooltip label="הסרת הקורס">
           <ActionIcon
             variant="transparent" color={textColor} aria-label="הסרת הקורס"
             className="fa-solid fa-trash"
             style={{ cursor: "pointer" }}
-            onClick={() => setDibIt(current => removeCourse(current, semester, course.id))}
+            onClick={remove}
           />
         </Tooltip>
       </div>
-      {clashes && <ClashNotes clashes={clashes} semester={semester} courseName={courseName} />}
-      {!!clashes?.considered.length && <div style={{ fontSize: 12, marginBottom: 5, opacity: 0.75 }}>
-        לא יחד עם {clashes.considered.map(courseName).join(", ")}
-      </div>}
-      {considering && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5, fontSize: 13 }}>
-        <span>בשיקול</span>
-        <Button ref={markRef} size="compact-xs" variant="default" onClick={event => mark(event, false)}>סימון כבטוח</Button>
-      </div>}
       {!hasHours && <div style={{ fontSize: 12, marginBottom: 5 }}>ללא שעות במערכת</div>}
       {!compactView && (
         <div style={{ textAlign: "center", marginBottom: 10 }}>
@@ -216,36 +260,7 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
           )}
         </div>
       )}
-      {[...courseInfo[course.id]?.groups.values() ?? []].map((group, groupIndex) => (
-        <div
-          key={group.group}
-          style={{ display: "flex", alignItems: "center" }}
-        >
-          <Checkbox
-            ref={groupIndex === 0 ? groupRef : undefined}
-            aria-label={`קבוצה ${group.group}${annualGroups.includes(group.group!) ? " — שנתית, מסונכרנת בין סמסטר א׳ וב׳" : ""}`}
-            styles={{ input: { cursor: "pointer" } }}
-            ml={10}
-            checked={course.groups?.includes(group.group) ?? false}
-            onChange={(event) => {
-              const checked = event.currentTarget.checked
-              setDibIt(current => ({ ...current, courses: { ...current.courses,
-                [semester]: (current.courses?.[semester] ?? []).map(item => item.id === course.id ? { ...item,
-                  groups: checked ? [...new Set([...item.groups ?? [], group.group])] : item.groups?.filter(id => id !== group.group) ?? [],
-                } : item),
-              } }))
-            }}
-          />
-          {group.status === "ready" ? <span>{group.group} ({group.data.lessons?.[0]?.type ?? ""}): {group.data.lecturer}</span>
-            : <span role="status">{group.group}: נתונים סותרים במקור — לא ניתן להציג שיעורים</span>}
-          {annualGroups.includes(group.group!) && (
-            <Tooltip label="קבוצה שנתית — הבחירה מסונכרנת בין סמסטר א׳ וב׳ באותה מערכת שעות">
-              <Badge size="sm" ms={6}>שנתי</Badge>
-            </Tooltip>
-          )}
-        </div>
-      ))}
-      {!!courseInfo[course.id]?.unidentifiedGroups.length && <p role="status">במקור מופיעות קבוצות ללא מספר; לא ניתן לבחור אותן.</p>}
+      {groupList}
       {compactView || (
         <>
           <div dir="ltr">
@@ -254,10 +269,7 @@ const CourseCard = ({ index, semester, compactView: compactSetting, clashes, cou
               size="md"
               value={courseColor}
               onChange={(color) => {
-                setDibIt(current => ({ ...current, courses: { ...current.courses,
-                  [semester]: (current.courses?.[semester] ?? []).map(item => item.id === course.id
-                    ? { ...item, color: color === "" ? getDefaultColor(item) : color } : item),
-                } }))
+                setDibIt(current => changeCourse(current, semester, course.id, item => ({ ...item, color: color === "" ? getDefaultColor(item) : color })))
               }}
             />
           </div>

@@ -187,7 +187,8 @@ export const facultyPointsSchema = z.array(
 )
 export const stringArraySchema = z.array(z.string())
 export const booleanSchema = z.boolean()
-export type DibIt = Pick<z.infer<typeof dibItSchema>, keyof typeof dibItSchema.shape>
+/** One plan as the app uses it. `considered` exists only here; saved data marks the courses instead (see considering.ts). */
+export type DibIt = Pick<z.infer<typeof dibItSchema>, keyof typeof dibItSchema.shape> & { considered?: Record<string, DibItCourse[]> }
 export type DibItCourse = z.infer<typeof dibItCourseSchema>
 export type Grades = z.infer<typeof gradesSchema>
 export type FacultyPoints = z.infer<typeof facultyPointsSchema>

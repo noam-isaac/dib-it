@@ -20,6 +20,7 @@ import {
 import { useCourseInfo } from "../CourseInfoContext"
 import { useURLValue } from "../hooks"
 import { DibItCourse, useDibIt } from "../models"
+import { allCourses } from "../considering"
 import { formatSemester, getColor } from "../utilities"
 import { collectExams } from "../exams"
 
@@ -118,7 +119,7 @@ const Practice = () => {
 
   const [dibIt, setDibIt] = useDibIt()
 
-  const currentCourses = (dibIt.courses ?? {})[dibIt.semester ?? ""] ?? []
+  const currentCourses = allCourses(dibIt, dibIt.semester)
 
   let examDates = collectExams(
     currentCourses,

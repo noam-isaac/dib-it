@@ -22,7 +22,7 @@ import { useDibIt } from "./models"
 import { sumHours } from "./utilities"
 import { filterSearchOptions } from "./search"
 import { useCatalog } from "./useCatalog"
-import { consideredCourses, sureCourses } from "./considering"
+import { allCourses } from "./considering"
 import { selectedCatalogConflicts } from "./catalog"
 
 const App = () => {
@@ -37,8 +37,8 @@ const App = () => {
   const semesterCourses = dibIt.courses?.[dibIt.semester ?? ""] ?? []
   const conflicts = selectedCatalogConflicts(semesterCourses, courses)
   const hoursOf = (list: typeof semesterCourses) => sumHours(courses, { ...dibIt, courses: { [dibIt.semester ?? ""]: list } })
-  const hours = hoursOf(sureCourses(semesterCourses))
-  const consideredHours = hoursOf(consideredCourses(semesterCourses))
+  const hours = hoursOf(semesterCourses)
+  const consideredHours = hoursOf(dibIt.considered?.[dibIt.semester ?? ""] ?? [])
 
   const shownTabs = visibleTabs(hiddenTabs)
   const tab = shownTabs.find(({ id }) => id === dibIt.tab)?.id ?? shownTabs[0]!.id
@@ -84,7 +84,7 @@ const App = () => {
           >
             <Header />
             <CourseFocusProvider scope={`${dibIt.activePlanId}:${dibIt.semester}:${tab}`}
-              courseIds={(dibIt.courses?.[dibIt.semester ?? ""] ?? []).map(course => course.id)}>
+              courseIds={allCourses(dibIt, dibIt.semester).map(course => course.id)}>
             <div
                 id="main"
                 style={{

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { applyAnnualChanges } from "../src/annualCourses"
 import { importSemesterCourses } from "../src/catalog"
-import { moveCourse, setConsidered } from "../src/considering"
+import { allCourses, moveCourse, setConsidered } from "../src/considering"
 import type { DibIt } from "../src/models"
 import { type CourseClashes, hasClash, scheduleClashes, singleClash } from "../src/scheduleClashes"
 
@@ -148,10 +148,11 @@ describe("clashes in the other semester of the year", () => {
 describe("considering mark", () => {
   const custom = { source: { yearly: { name: "שנתי", groups: [group("01", "שנתי", "א", "10:00-12:00")] } } }
   const view = (courses: DibIt["courses"]): DibIt => ({ semester: "2027a", courses, customCourses: custom })
-  test("changes both semesters of an annual course and leaves no trace when removed", () => {
-    const start = view({ "2027a": [{ id: "yearly" }, { id: "core" }], "2027b": [{ id: "yearly" }] })
+  test("moves an annual course between the lists in both semesters and leaves no trace when it moves back", () => {
+    const start = view({ "2027a": [{ id: "core" }, { id: "yearly" }], "2027b": [{ id: "yearly" }] })
     const marked = setConsidered(start, "2027a", "yearly", true)
-    expect(marked.courses).toEqual({ "2027a": [{ id: "yearly", considering: true }, { id: "core" }], "2027b": [{ id: "yearly", considering: true }] })
+    expect(marked.courses).toEqual({ "2027a": [{ id: "core" }], "2027b": [] })
+    expect(marked.considered).toEqual({ "2027a": [{ id: "yearly", considering: true }], "2027b": [{ id: "yearly", considering: true }] })
     expect(setConsidered(marked, "2027b", "yearly", false)).toEqual(start)
   })
   test("a course that an annual edit creates in the other semester keeps the mark", () => {
@@ -159,12 +160,11 @@ describe("considering mark", () => {
       [{ semester: "2027a", id: "yearly", groups: ["01"], changedGroups: ["01"] }], {})
     expect(courses["2027b"]).toEqual([{ id: "yearly", groups: ["01"], considering: true }])
   })
-  test("arrows pass the next course of the same group and stop at its ends", () => {
-    const courses = [{ id: "a" }, { id: "x", considering: true }, { id: "b" }, { id: "y", considering: true }]
-    const ids = (id: string, step: 1 | -1) => moveCourse(courses, id, step).map(course => course.id).join("")
-    expect([ids("a", 1), ids("b", -1), ids("x", 1), ids("y", -1)]).toEqual(["bxay", "bxay", "aybx", "aybx"])
-    expect(moveCourse(courses, "b", 1)).toBe(courses)
-    expect(moveCourse(courses, "x", -1)).toBe(courses)
-    expect(moveCourse(courses, "missing", 1)).toBe(courses)
+  test("arrows move a course inside its own list and stop at its ends", () => {
+    const start = view({ "2027a": [{ id: "a" }, { id: "b" }] })
+    const both = { ...start, considered: { "2027a": [{ id: "x", considering: true }, { id: "y", considering: true }] } }
+    const ids = (id: string, step: 1 | -1) => allCourses(moveCourse(both, "2027a", id, step), "2027a").map(course => course.id).join("")
+    expect([ids("a", 1), ids("b", -1), ids("x", 1), ids("y", -1)]).toEqual(["baxy", "baxy", "abyx", "abyx"])
+    expect([ids("b", 1), ids("x", -1), ids("missing", 1)]).toEqual(["abxy", "abxy", "abxy"])
   })
 })

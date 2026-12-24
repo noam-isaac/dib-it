@@ -60,12 +60,14 @@ body,
   display: none;
 }
 
-/* A considered course is only an outline: drop the fill that the Apple theme draws inside its tile. */
-#schedule-container [style*="dashed"] > div {
-  color: inherit !important;
-  background: none !important;
-  border: none !important;
+/* A considered course: the same tile, paler and without the strong edge.
+ * The saved image copies only #schedule-container, so these rules cannot depend on anything around it. */
+#schedule-container [style*="--inner-fill"] > div {
+  background: color-mix(in srgb, var(--considered) 9%, transparent) !important;
+  border-left: 1px solid color-mix(in srgb, var(--considered) 35%, transparent) !important;
+  color: color-mix(in srgb, var(--mantine-color-text) 68%, transparent) !important;
 }
+#schedule-container [style*="--considered"] [style*="bold"] { font-weight: 500 !important; }
 
 @media (prefers-color-scheme: dark) {
   body,
@@ -167,7 +169,8 @@ body,
   }
 
   .schedule[data-theme="apple"] #schedule-container *,
-  #schedule-container [style*="dashed"] {
+  #schedule-container [style*="--considered"],
+  #schedule-container [style*="--inner-fill"] > div {
     color: #222 !important;
   }
 
@@ -290,14 +293,37 @@ body,
 .exam-search { padding: 8px 0 24px; }
 .exam-search-row { padding: 7px 0; border-bottom: 1px solid var(--mantine-color-default-border); }
 
-.clash-note {
-  margin-bottom: 5px;
-  padding: 2px 8px;
-  border: 1px solid white;
-  border-radius: 6px;
+.clash-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-inline-start: 18px;
+  color: var(--mantine-color-dimmed);
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.5;
 }
+.clash-line i { font-size: 11px; }
+
+.considered-heading { margin: 20px 0 6px; color: var(--mantine-color-dimmed); font-size: 14px; font-weight: 600; }
+.considered { padding: 7px 0; border-top: 1px solid var(--mantine-color-default-border); }
+.considered-line { display: flex; align-items: center; gap: 4px; }
+.considered-name {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.considered-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.considered-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.considered-details { margin: 4px 8px 4px 0; font-size: 14px; }
+.considered-details > div:first-child { justify-content: space-between; align-items: center; }
 
 /* Study plan */
 .plan-category {

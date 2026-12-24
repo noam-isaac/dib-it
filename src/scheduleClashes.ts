@@ -52,8 +52,8 @@ export const singleClash = ({ hours, examPairs }: CourseClashes) => {
 }
 
 /**
- * One rule decides every alert: a course is loud only when it clashes with a sure course.
- * Two sure courses are therefore both loud, and between a sure and a considered course only the considered one is.
+ * One rule decides every clash: only a sure course can be in the way.
+ * Between a sure and a considered course, only the considered one therefore clashes.
  * The other semester of the year counts for annual courses, which have to fit in both.
  */
 export const scheduleClashes = (shown: ScheduleSemester, other?: ScheduleSemester,

@@ -24,7 +24,7 @@ import { useCatalog } from "../useCatalog"
 import { prepareSearch, searchItems } from "../search"
 import { examDataWarnings } from "../exams"
 import { getICS } from "../serialize"
-import { consideredCourses, isConsidered, removeCourse, setConsidered, sureCourses } from "../considering"
+import { addCourse, allCourses, isConsidered, removeCourse, setConsidered } from "../considering"
 import { hasClash, scheduleClashes, singleClash } from "../scheduleClashes"
 import {
   downloadFile,
@@ -76,25 +76,17 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
     dataUrls.info, generalInfoSchema
   )
 
-  let currentCourses: DibItCourse[] = []
-
-
-  if (
-    dibIt.semester !== undefined &&
-    dibIt.courses !== undefined &&
-    dibIt.courses[dibIt.semester] !== undefined
-  ) {
-    currentCourses = dibIt.courses[dibIt.semester] ?? []
-  }
   const semester = dibIt.semester ?? ""
-  const hasCatalogConflicts = selectedCatalogConflicts(currentCourses, courseInfo).length > 0
-  const sure = sureCourses(currentCourses)
-  const considered = consideredCourses(currentCourses)
+  const sure = dibIt.courses?.[semester] ?? []
+  const considered = dibIt.considered?.[semester] ?? []
+  const currentCourses = [...sure, ...considered]
+  const isContradictory = (course: DibItCourse) => selectedCatalogConflicts([course], courseInfo).length > 0
+  const hasCatalogConflicts = sure.some(isContradictory)
   const other = semester && otherSemester(semester)
   // The other semester waits for the shown one, so it cannot slow down the first display.
   const otherCatalog = useCatalog(catalogReady ? other : undefined, dibIt.customCourses)
   const findClashes = useMemo(() => (pick = (courses: DibItCourse[], _semester: string) => courses) => {
-    const part = (key: string, catalog: typeof courseInfo) => ({ semester: key, catalog, courses: pick(dibIt.courses?.[key] ?? [], key) })
+    const part = (key: string, catalog: typeof courseInfo) => ({ semester: key, catalog, courses: pick(allCourses(dibIt, key), key) })
     return scheduleClashes(part(semester, courseInfo), otherCatalog.ready ? part(other, otherCatalog.courses) : undefined,
       id => annualGroupIds(dibIt, semester, id))
   }, [dibIt, semester, other, courseInfo, otherCatalog.ready, otherCatalog.courses])
@@ -105,11 +97,11 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
   // Newest first, so an addition without a clash does not hide the alert about an earlier one.
   const alert = useMemo(() => added.flatMap(addition => {
     const { id, sure } = addition
-    const course = currentCourses.find(course => course.id === id)
+    const course = allCourses(dibIt, semester).find(course => course.id === id)
     const clashes = course && !isConsidered(course) ? findClashes((courses, key) =>
       courses.filter(course => course.id === id || sure[key]?.includes(course.id)))[id] : undefined
     return hasClash(clashes) ? [{ addition, id, clashes }] : []
-  })[0], [added, currentCourses, findClashes])
+  })[0], [added, dibIt, semester, findClashes])
   // Once the clash is gone the alert is over, even if the same courses clash again later.
   if (added.length > (alert ? 1 : 0)) setAdded(alert ? [alert.addition] : [])
   const blocker = alert && singleClash(alert.clashes)
@@ -121,7 +113,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
   }
   const answerAlert = (id: string, change: (view: DibIt) => DibIt) => {
     // The addition may have failed to save, or another tab may have removed the course. Then there is nothing to answer.
-    void saveEdit(view => view.courses?.[semester]?.some(course => course.id === id) ? change(view) : view, workspace.activePlanId, semester)
+    void saveEdit(view => allCourses(view, semester).some(course => course.id === id) ? change(view) : view, workspace.activePlanId, semester)
     closeAlert()
   }
   const courseName = (id: string) => courseInfo[id]?.name ?? otherCatalog.courses[id]?.name ?? id
@@ -129,7 +121,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
   const card = (course: DibItCourse) => (
     <CourseCard
       key={course.id}
-      index={currentCourses.indexOf(course)}
+      id={course.id}
       semester={semester}
       compactView={compactView}
       clashes={clashes[course.id]}
@@ -233,7 +225,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
 
             <Menu.Item
 
-              disabled={!catalogReady || selectedCatalogConflicts(sure, courseInfo).length > 0}
+              disabled={!catalogReady || hasCatalogConflicts}
               leftSection={<i className="fa-solid fa-calendar" aria-hidden="true" />}
               onClick={async () => {
                 const omitted = considered.length ? `הקורסים בשיקול לא נכללו: ${considered.map(course => courseName(course.id)).join(", ")}.` : ""
@@ -288,7 +280,8 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
                   size: "lg",
                   centered: true,
                   children: (
-                    <ConsideredChoice courses={currentCourses}>{courses => <RegistrationModal
+                    <ConsideredChoice sure={sure} considered={considered.filter(course => !isContradictory(course))}
+                      omitted={considered.filter(isContradictory).map(course => courseName(course.id))}>{courses => <RegistrationModal
                       planName={activePlan.name}
                       semester={semester}
                       courses={courses}
@@ -315,7 +308,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
               onClick={() =>
                 modals.open({
                   title: "המלצות בידינג אוטומטיות",
-                  children: <ConsideredChoice courses={currentCourses}>{courses => <AutoBidModal key={courses.length} courses={courses} />}</ConsideredChoice>,
+                  children: <ConsideredChoice sure={sure} considered={considered}>{courses => <AutoBidModal key={courses.length} courses={courses} />}</ConsideredChoice>,
                   centered: true,
                 })
               }
@@ -351,15 +344,13 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
             setSearch("")
             // A course that was already here was not added now, so there is nothing to undo.
             const addition = { id: courseId,
-              sure: Object.fromEntries([semester, other].map(key => [key, sureCourses(dibIt.courses?.[key] ?? []).map(course => course.id)])) }
+              sure: Object.fromEntries([semester, other].map(key => [key, (dibIt.courses?.[key] ?? []).map(course => course.id)])) }
             if (!selectedIds.has(courseId)) setAdded(earlier => [addition, ...earlier])
             let existed = false
             void saveEdit(current => {
-              const courses = current.courses?.[semester] ?? []
-              existed = courses.some(course => course.id === courseId)
-              return existed ? current : {
-                ...current, courses: { ...current.courses, [semester]: [...courses, { id: courseId }] },
-              }
+              const updated = addCourse(current, semester, courseId)
+              existed = updated === current
+              return updated
             }, workspace.activePlanId, semester).then(() => {
               // Another tab added the course first, so undoing here would delete that tab's course.
               if (existed) setAdded(additions => additions.filter(item => item !== addition))
@@ -379,7 +370,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
 
       {alert && <Alert role="alert" variant="default" p="xs" mb={10} style={{ flex: "none" }}
         title={`${courseName(alert.id)} נוסף למערכת`} withCloseButton closeButtonLabel="סגירה" onClose={closeAlert}>
-        <ClashNotes clashes={alert.clashes} semester={semester} courseName={courseName} />
+        <ClashNotes calm clashes={alert.clashes} semester={semester} courseName={courseName} />
         <Group gap={6} mt={8}>
           <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
             setConsidered(view, semester, alert.id, true))}>סימון בשיקול</Button>
@@ -394,7 +385,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
       <div id="course-list" ref={listRef} tabIndex={-1} role="group" aria-label="הקורסים במערכת" aria-busy={!catalogReady}>
       {catalogReady && [
         ...sure.map(card),
-        considered.length > 0 && <h3 key="considered" style={{ marginBottom: 8 }}>בשיקול ({considered.length})</h3>,
+        considered.length > 0 && <h3 key="considered" className="considered-heading">בשיקול ({considered.length})</h3>,
         ...considered.map(card),
       ]}
       </div>

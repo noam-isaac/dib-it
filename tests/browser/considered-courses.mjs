@@ -34,9 +34,9 @@ let browser
 try {
   await server.listen()
   browser = await ({ chromium, firefox, webkit })[engine].launch()
-  const open = async (courses, { width = 1280, tab = "schedule", theme = "apple", colorScheme = "light", next = [] } = {}) => {
+  const open = async (courses, { width = 1280, tab = "schedule", theme = "apple", colorScheme = "light", next = [], semester = "2027a" } = {}) => {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme })
-    return openTab(context, { semester: "2027a", tab, theme, degreeStartYear: "2027", school: "פקולטה", studyPlan: "תוכנית", courses: { "2027a": courses, "2027b": next } })
+    return openTab(context, { semester, tab, theme, degreeStartYear: "2027", school: "פקולטה", studyPlan: "תוכנית", courses: { "2027a": courses, "2027b": next } })
   }
   /** Another call with the same context opens a second tab of the same browser. */
   const openTab = async (context, stored) => {
@@ -62,7 +62,7 @@ try {
     }, JSON.stringify(stored))
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
     await page.locator("#course-list[aria-busy=false]").waitFor()
-    const [first] = stored.courses["2027a"]
+    const [first] = stored.courses[stored.semester]
     if (first) await page.locator(`#course-${first.id}`).waitFor()
 
     const card = id => page.locator(`#course-${id}`)
@@ -71,11 +71,11 @@ try {
       return (workspace.plans?.[0] ?? workspace).courses[semester] ?? [] // The first change converts the older format above.
     }, semester)
     const savedMarks = async semester => (await saved(semester)).map(({ id, considering }) => considering ? `${id}?` : id)
-    const shown = () => page.locator("#course-list > .card, #course-list > h3").evaluateAll(items =>
+    const shown = () => page.locator("#course-list > [id^=course-], #course-list > h3").evaluateAll(items =>
       items.map(item => item.id.replace("course-", "") || item.textContent))
-    /** Every colored note of a card or of the alert, as "red" or "yellow" with its text. */
-    const notes = scope => scope.locator(".clash-note").evaluateAll(items => items.map(item =>
-      `${getComputedStyle(item).color === "rgb(255, 255, 255)" ? "red" : "yellow"}: ${item.textContent.trim()}`))
+    /** Every note of a course or of the alert, as "red", "yellow" or "calm" with its text. */
+    const notes = scope => scope.locator(".clash-line[data-tone]").evaluateAll(items => items.map(item => `${item.dataset.tone}: ${item.textContent.trim()}`))
+    const expand = name => page.getByRole("button", { name, exact: true, expanded: false }).click()
     const alert = page.getByRole("alert").filter({ hasText: "נוסף למערכת" })
     const add = async id => {
       const search = page.getByPlaceholder("חיפוש קורסים להוספה")
@@ -90,28 +90,31 @@ try {
       assert.deepEqual(errors, [])
       await context.close()
     }
-    return { page, tab: () => openTab(context, stored), card, saved, savedMarks, shown, notes, alert, add, consider, decide, finish }
+    return { page, tab: () => openTab(context, stored), card, saved, savedMarks, shown, notes, expand, alert, add, consider, decide, finish }
   }
   const sure = (id, ...groups) => ({ id, groups })
   const maybe = (id, ...groups) => ({ id, groups, considering: true })
   const core = sure(CORE, "01", "02")
-  const redHours = name => `red: חופף ל${name} בכל בחירת קבוצות`
+  const hours = (tone, name) => `${tone}: חופף ל${name} בכל בחירת קבוצות`, redHours = name => hours("red", name), calmHours = name => hours("calm", name)
 
   const marking = async width => {
-    const { page, card, saved, savedMarks, shown, consider, decide, finish } = await open([core, sure(ELECTIVE, "01"), sure(OTHER, "01")], { width })
+    const { page, card, saved, savedMarks, shown, expand, consider, finish } = await open([core, sure(ELECTIVE, "01"), sure(OTHER, "01")], { width })
     const before = await saved()
     assert.deepEqual(await shown(), [CORE, ELECTIVE, OTHER], "older schedules look as before")
     assert.equal(await page.getByText("בשיקול", { exact: false }).count(), 0)
     await page.getByText("שעות: 7", { exact: true }).waitFor()
 
     await consider(ELECTIVE)
-    await card(ELECTIVE).getByText("בשיקול", { exact: true }).waitFor()
+    await page.getByRole("heading", { name: "בשיקול (1)", exact: true }).waitFor()
     // The card moves and its button is replaced, but keyboard focus stays with the course.
-    const focused = () => page.evaluate(() => [document.activeElement.closest(".card")?.id, document.activeElement.textContent])
-    assert.deepEqual(await focused(), [`course-${ELECTIVE}`, "סימון כבטוח"])
+    const focused = () => page.evaluate(() => [document.activeElement.closest("[id^=course-]")?.id, document.activeElement.textContent])
+    assert.deepEqual(await focused(), [`course-${ELECTIVE}`, "בטוח"])
     assert.deepEqual(await savedMarks(), [CORE, `${ELECTIVE}?`, OTHER], "the saved order does not change")
     assert.deepEqual(await shown(), [CORE, OTHER, "בשיקול (1)", ELECTIVE])
-    assert.equal(await card(ELECTIVE).getByRole("link").count(), 0, "a considered card is compact")
+    assert.equal(await card(ELECTIVE).getByRole("link").count(), 0, "a considered course is compact")
+    assert.equal(await card(ELECTIVE).getByRole("checkbox").count(), 0, "its groups are folded away")
+    await expand("קורס בחירה")
+    await card(ELECTIVE).getByRole("checkbox", { name: "קבוצה 01", exact: true, checked: true }).waitFor()
     assert.ok(await card(CORE).getByRole("link").count() > 0, "a sure card keeps the chosen view")
     await page.getByText("שעות: 5", { exact: true }).waitFor()
     await page.getByText("ועוד 2 בשיקול", { exact: true }).waitFor()
@@ -136,7 +139,7 @@ try {
     const press = name => alert.getByRole("button", { name, exact: true }).click()
     await add(BLOCKED)
     await alert.waitFor()
-    assert.deepEqual(await notes(alert), [redHours("קורס ליבה")])
+    assert.deepEqual(await notes(alert), [calmHours("קורס ליבה")])
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the alert fits the screen")
     await press("סימון בשיקול")
     await alert.waitFor({ state: "detached" })
@@ -160,13 +163,13 @@ try {
 
     await add(TWICE)
     await alert.waitFor()
-    assert.deepEqual(await notes(alert), [redHours("קורס ליבה"), "red: מועד א' באותו יום עם מועד א' של קורס נוסף (20.1)"])
+    assert.deepEqual(await notes(alert), [calmHours("קורס ליבה"), "calm: מועד א' באותו יום עם מועד א' של קורס נוסף (20.1)"])
     assert.equal(await alert.getByRole("button", { name: "שניהם בשיקול" }).count(), 0, "two sure courses are in the way")
     await press("ביטול ההוספה")
 
     await add(CHANGE)
     await alert.waitFor()
-    assert.deepEqual(await notes(alert), ["yellow: משתלב רק אחרי החלפת קבוצה בקורס ליבה"])
+    assert.deepEqual(await notes(alert), ["calm: משתלב רק אחרי החלפת קבוצה בקורס ליבה"])
     await alert.getByRole("button", { name: "סגירה" }).click()
     await alert.waitFor({ state: "detached" })
     assert.deepEqual(await savedMarks(), [CORE, OTHER, CHANGE], "closing keeps the course")
@@ -185,33 +188,33 @@ try {
     await alert.waitFor({ state: "detached" })
     assert.deepEqual(await savedMarks(), [CORE, OTHER, CHANGE, ELECTIVE], "undo removes the course that the alert names")
 
-    // A clash that starts later belongs to the cards, not to an addition that was fine at the time.
+    // A clash that starts later is not news about an addition that was fine at the time.
     await consider(CORE)
     await add(BLOCKED)
     assert.equal(await alert.count(), 0, "no sure course is in the way")
     await decide(CORE)
-    await card(CORE).locator(".clash-note").first().waitFor()
+    await card(CORE).getByRole("button", { name: "לשיקול", exact: true }).waitFor()
     assert.equal(await alert.count(), 0, "marking the older course sure does not announce the newer one")
     await finish()
   }
 
   const clashes = async () => {
     const { page, card, notes, consider, finish } = await open([core, sure(BLOCKED, "01"), maybe(SECOND_EXAM, "01"), maybe(ELECTIVE, "01"), maybe(RIVAL, "01")])
-    assert.deepEqual([await notes(card(CORE)), await notes(card(BLOCKED))], [[redHours("קורס חופף")], [redHours("קורס ליבה")]], "two sure courses are both red")
+    assert.deepEqual([await notes(card(CORE)), await notes(card(BLOCKED))], [[], []], "two sure courses carry no warning")
     assert.deepEqual(await notes(card(SECOND_EXAM)), ["red: מועד ב' באותו יום עם מועד א' של קורס ליבה (7.3)"])
     for (const [id, other] of [[ELECTIVE, "קורס בחירה מתחרה"], [RIVAL, "קורס בחירה"]]) {
       assert.deepEqual(await notes(card(id)), [])
-      await card(id).getByText(`לא יחד עם ${other}`, { exact: true }).waitFor()
+      await card(id).getByText(`מתנגש עם ${other}`, { exact: true }).waitFor()
     }
     const tile = name => page.locator("#schedule-container").getByText(`${name} (שיעור)`, { exact: true }).evaluate(title => {
-      const style = getComputedStyle(title.closest("[style*='grid-']"))
-      return [style.borderTopStyle, style.outlineStyle]
+      const tile = title.closest("[style*='grid-']")
+      return [tile.matches("[style*='--considered']") ? "pale" : "full", (({ outlineStyle, outlineWidth }) => outlineStyle === "none" ? "none" : parseFloat(outlineWidth) < 2 ? "thin" : "thick")(getComputedStyle(tile))]
     })
     assert.deepEqual(await Promise.all(["קורס ליבה", "קורס חופף", "קורס בחירה", "קורס בחירה מתחרה", "קורס עם מועד שני"].map(tile)),
-      [["none", "solid"], ["none", "solid"], ["dashed", "none"], ["dashed", "none"], ["dashed", "none"]])
+      [["full", "none"], ["full", "none"], ["pale", "none"], ["pale", "none"], ["pale", "none"]])
     await consider(BLOCKED)
-    await card(BLOCKED).getByText("בשיקול", { exact: true }).waitFor()
-    assert.deepEqual([await tile("קורס ליבה"), await tile("קורס חופף")], [["none", "none"], ["dashed", "solid"]], "only the considered tile is outlined")
+    await card(BLOCKED).getByRole("button", { name: "סימון כבטוח", exact: true }).waitFor()
+    assert.deepEqual([await tile("קורס ליבה"), await tile("קורס חופף")], [["full", "none"], ["pale", "thin"]], "only the considered tile is outlined")
     await finish()
   }
 
@@ -269,21 +272,25 @@ try {
 
   const examsTab = async () => {
     const { page, notes, card, consider, finish } = await open([core, sure(SECOND_EXAM, "01"), maybe(ELECTIVE, "01"), maybe(RIVAL, "01")], { tab: "exams" })
-    assert.deepEqual(await notes(card(CORE)), ["red: מועד א' באותו יום עם מועד ב' של קורס עם מועד שני (7.3)"])
+    assert.deepEqual(await notes(card(CORE)), [], "only the exam calendar shows two sure exams on one day in red")
     const frame = async date => {
       const day = page.getByRole("button", { name: `חיפוש מבחנים בתאריך ${date}`, exact: true })
       while (!await day.count() || await day.getAttribute("data-outside") !== null) await page.locator("button[data-direction=next]").click()
-      return day.locator("div").first().evaluate(element => { const { borderTopStyle, borderTopColor } = getComputedStyle(element); return `${borderTopStyle} ${borderTopColor}` })
+      return day.locator("div").first().evaluate(element => { const { borderTopWidth, borderTopColor } = getComputedStyle(element); return [parseFloat(borderTopWidth), ...borderTopColor.match(/\d+/g).slice(0, 3).map(Number)] })
     }
     const calm = await frame("2027-01-25")
-    assert.match(calm, /^dashed/)
-    assert.doesNotMatch(calm, /255, 0, 0/, "two considered exams are not red")
-    assert.equal(await frame("2027-03-07"), "solid rgb(255, 0, 0)")
+    assert.ok(Math.abs(calm[1] - calm[2]) < 30, `two considered exams are gray, not red: ${calm}`)
+    assert.deepEqual(await frame("2027-03-07"), [3, 255, 0, 0])
     const gaps = () => page.locator("#content h3 + div").innerText()
     assert.deepEqual((await gaps()).split(/\s*→\s*/), ["10/2", "25", "0", "26"], "the gaps skip considered exams")
     await consider(SECOND_EXAM)
     await page.waitForFunction(() => document.querySelector("#content h3 + div").textContent.startsWith("7/3"))
-    assert.equal(await frame("2027-03-07"), "dashed rgb(255, 0, 0)")
+    const mixed = await frame("2027-03-07")
+    assert.ok(mixed[0] < 2 && mixed[1] > mixed[2] + 100, `a sure and a considered exam get a thin red frame: ${mixed}`)
+    await page.getByRole("button", { name: "חיפוש מבחנים בתאריך 2027-03-07", exact: true }).click()
+    const found = name => page.locator(".exam-search-row", { hasText: name }).first()
+    await found("קורס ליבה").getByText("במערכת שלי").waitFor()
+    await found("קורס עם מועד שני").getByText("בשיקול").waitFor()
     await finish()
   }
 
@@ -300,6 +307,22 @@ try {
     await consider(CORE)
     await row(BLOCKED).getByText("חפיפת שעות", { exact: true }).waitFor({ state: "detached" })
     await finish()
+
+    // An undecided course is still being weighed: it keeps its warnings and is not hidden as a course that was taken.
+    const weighing = await open([core, maybe(BLOCKED, "01")], { tab: "study-plan" })
+    const weighed = id => weighing.page.locator(`.plan-row[data-course="${id}"]`)
+    await weighed(BLOCKED).getByText("חפיפת שעות", { exact: true }).waitFor()
+    assert.equal(await weighed(BLOCKED).getByRole("button", { name: "הוספה", exact: true }).count(), 0, "it cannot be added twice")
+    await weighing.page.getByText("הסתר קורסים שנלקחו", { exact: true }).click()
+    await weighed(CORE).waitFor({ state: "detached" })
+    await weighed(BLOCKED).getByText("בשיקול", { exact: true }).waitFor()
+    await weighing.finish()
+
+    // From another semester, only the sure course counts as taken.
+    const later = await open([sure(OTHER, "01"), maybe(ELECTIVE, "01")], { tab: "study-plan", semester: "2027b", next: [sure(SPRING, "01")] })
+    await later.page.locator(`.plan-row[data-course="${OTHER}"]`).getByText("נלקח בסמסטר 2027א'", { exact: true }).waitFor()
+    assert.doesNotMatch(await later.page.locator(`.plan-row[data-course="${ELECTIVE}"]`).innerText(), /נלקח|מתוכנן/)
+    await later.finish()
   }
 
   const yearly = async () => {
@@ -336,7 +359,7 @@ try {
     const { savedMarks, notes, alert, card, add, finish } = await open([sure(OTHER, "01")], { next: [sure(SPRING, "01")] })
     await add(YEARLY)
     await alert.waitFor()
-    assert.deepEqual(await notes(alert), [redHours("קורס אביב (סמסטר ב')")], "the clash is in the semester that is not shown")
+    assert.deepEqual(await notes(alert), [calmHours("קורס אביב (סמסטר ב')")], "the clash is in the semester that is not shown")
     await alert.getByRole("button", { name: "שניהם בשיקול", exact: true }).click()
     await alert.waitFor({ state: "detached" })
     assert.deepEqual([await savedMarks(), await savedMarks("2027b")], [[OTHER, `${YEARLY}?`], [`${SPRING}?`, `${YEARLY}?`]])
@@ -346,7 +369,7 @@ try {
     // Not decided yet when to take it: the same course is saved in both semesters, and only one of them clashes.
     const twice = await open([sure(OTHER, "01")], { next: [sure(OTHER, "01")] })
     await twice.add(YEARLY)
-    assert.deepEqual(await twice.notes(twice.alert), [redHours("קורס נוסף (סמסטר ב')")])
+    assert.deepEqual(await twice.notes(twice.alert), [calmHours("קורס נוסף (סמסטר ב')")])
     await twice.alert.getByRole("button", { name: "שניהם בשיקול", exact: true }).click()
     await twice.alert.waitFor({ state: "detached" })
     assert.deepEqual([await twice.savedMarks(), await twice.savedMarks("2027b")], [[OTHER, `${YEARLY}?`], [`${OTHER}?`, `${YEARLY}?`]])
@@ -394,10 +417,16 @@ try {
     assert.equal(calendar.match(/BEGIN:VEVENT/g).length, 4, "two lessons and two exams of the sure course")
     assert.ok(calendar.includes("קורס ליבה") && !calendar.includes("קורס בחירה"))
     await page.getByText(/הקורסים בשיקול לא נכללו: קורס בחירה, קורס עם נתונים סותרים\./).waitFor()
+    // Nor does it block the form, which offers only the courses it can hold.
+    await menu("יצירת טופס רישום ב-Word")
+    const dialog = page.getByRole("dialog")
+    await dialog.getByRole("checkbox", { name: "לכלול גם קורסים בשיקול (1)" }).waitFor()
+    await dialog.getByText("לא ניתן לכלול בגלל נתונים סותרים במקור: קורס עם נתונים סותרים.", { exact: true }).waitFor()
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "detached" })
     await card(UNCLEAR).getByRole("button", { name: "הסרת הקורס" }).click()
 
     await menu("יצירת טופס רישום ב-Word")
-    const dialog = page.getByRole("dialog")
     await dialog.getByRole("cell", { name: "קורס ליבה" }).first().waitFor()
     assert.equal(await dialog.getByRole("cell", { name: "קורס בחירה" }).count(), 0)
     await dialog.getByRole("checkbox", { name: "לכלול גם קורסים בשיקול (1)" }).check()
@@ -417,24 +446,42 @@ try {
     await finish()
   }
 
-  /** An outlined tile has no fill, so its text must follow the page and not the tile: light on dark, dark on paper. */
+  /** A pale tile has almost no fill, so its text must follow the page and not the tile: light on dark, dark on paper. */
   const readable = async theme => {
     const { page, finish } = await open([core, maybe(ELECTIVE, "01")], { theme, colorScheme: "dark" })
     const title = page.locator("#schedule-container").getByText("קורס בחירה (שיעור)", { exact: true })
-    const brightness = () => title.evaluate(element => Number(/\d+/.exec(getComputedStyle(element).color)[0]))
-    assert.ok(await brightness() > 180, "light text on the dark page")
-    const dark = { id: ELECTIVE, groups: ["01"], considering: true, color: "#101040" }
-    const { page: darkPage, finish: finishDark } = await open([core, dark], { theme, colorScheme: "dark" })
-    const borders = await darkPage.locator(`#schedule-container [style*="dashed"], #course-${ELECTIVE}`).evaluateAll(items => items.map(item => {
+    /** The brightest channel of a color as it is painted over the page. */
+    const painted = (locator, property, page) => locator.evaluate((element, [property, page]) => {
       const canvas = document.createElement("canvas").getContext("2d")
-      canvas.fillStyle = getComputedStyle(item).borderTopColor
-      canvas.fillRect(0, 0, 1, 1)
+      for (const color of [page, getComputedStyle(element)[property]]) {
+        canvas.fillStyle = color
+        canvas.fillRect(0, 0, 1, 1)
+      }
       return Math.max(...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3))
-    }))
-    assert.ok(borders.length === 2 && borders.every(value => value > 110), `a dark course color still has a visible border: ${borders}`)
+    }, [property, page])
+    assert.ok(await painted(title, "color", "#242424") > 140, "light text on the dark page")
+    // The saved image is made from a copy of the timetable alone, placed outside everything that surrounds it here.
+    const [shown, copied] = await page.evaluate(() => {
+      const colors = root => [...root.querySelectorAll("[style*='--considered'], [style*='--considered'] > div")].map(item => {
+        const { backgroundColor, color, borderLeftWidth } = getComputedStyle(item)
+        return [backgroundColor, color, borderLeftWidth]
+      })
+      const original = document.querySelector("#schedule-container"), wrapper = document.createElement("div")
+      wrapper.append(original.cloneNode(true))
+      document.body.append(wrapper)
+      const result = [colors(original), colors(wrapper)]
+      wrapper.remove()
+      return result
+    })
+    assert.ok(shown.length > 1)
+    assert.deepEqual(copied, shown, "an undecided course is as pale in the saved image")
+    const dark = { id: ELECTIVE, groups: ["01"], considering: true, color: "#101040" }
+    const { card: darkCard, finish: finishDark } = await open([core, dark], { theme, colorScheme: "dark" })
+    const dot = await painted(darkCard(ELECTIVE).locator(".considered-dot"), "backgroundColor", "#242424")
+    assert.ok(dot > 85, `a dark course color still has a visible dot: ${dot}`)
     await finishDark()
     await page.emulateMedia({ media: "print" })
-    assert.ok(await brightness() < 60, "dark text on paper")
+    assert.ok(await painted(title, "color", "white") < 60, "dark text on paper")
     await page.emulateMedia({ media: "screen" })
     await finish()
   }

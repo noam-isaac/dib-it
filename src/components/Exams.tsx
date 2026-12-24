@@ -6,9 +6,9 @@ import ExamSearch from "./ExamSearch"
 import ExamDataNotice from "./ExamDataNotice"
 import { collectExams, type CourseExam } from "../exams"
 import { useCourseInfo } from "../CourseInfoContext"
-import { isConsidered, sureCourses } from "../considering"
+import { allCourses, isConsidered } from "../considering"
 import { useDibIt } from "../models"
-import { MILLISECONDS_IN_DAY, getColor, getOutlineColor } from "../utilities"
+import { MILLISECONDS_IN_DAY, getColor, getMarkColor } from "../utilities"
 
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
 const DAY_LETTERS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"]
@@ -34,14 +34,14 @@ const stringifyDate = (d: Date) => {
 /** The frame of a day with several exams: loudest between two sure ones, quiet when none of them is sure. */
 const dayBorder = (exams: CourseExam[]) => {
   const sure = exams.filter(exam => !isConsidered(exam.course)).length
-  return sure > 1 ? "3px solid red" : sure === 1 ? "2px dashed red" : "1.5px dashed var(--mantine-color-dimmed)"
+  return sure > 1 ? "3px solid red" : sure === 1 ? "1.5px solid var(--mantine-color-red-6)" : "1.5px solid var(--mantine-color-default-border)"
 }
 
 const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void }) => {
   const courseInfo = useCourseInfo()
   const [dibIt] = useDibIt()
 
-  const currentCourses = (dibIt.courses ?? {})[dibIt.semester ?? ""] ?? []
+  const currentCourses = allCourses(dibIt, dibIt.semester)
 
   const examDates = collectExams(
     currentCourses,
@@ -56,7 +56,7 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
     examDates[examDates.length - 1]?.date
 
   // Gaps are between exams the student will surely sit.
-  const sureExams = collectExams(sureCourses(currentCourses), courseInfo)
+  const sureExams = collectExams(dibIt.courses?.[dibIt.semester ?? ""] ?? [], courseInfo)
 
   if (!firstExam) {
     return <><ExamDataNotice courses={currentCourses} /><Text c="dimmed" my="md">אין מבחנים להצגה. בחרו קבוצות לימוד בקורסים שבמערכת.</Text></>
@@ -168,7 +168,7 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
                 >
                   <div
                     style={{
-                      ...isConsidered(first.course) ? { boxShadow: `inset 0 0 0 1.5px ${getOutlineColor(first.course)}` }
+                      ...isConsidered(first.course) ? { backgroundColor: `color-mix(in srgb, ${getMarkColor(first.course)} 18%, transparent)` }
                         : { backgroundColor: getColor(first.course), color: "white" },
                       width: 30,
                       height: 30,

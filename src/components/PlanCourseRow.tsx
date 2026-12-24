@@ -130,7 +130,7 @@ const PlanCourseRow = ({
   return (
     <li className="plan-row" data-course={id}>
       {facts.length ? <Details lines={facts}><span className="plan-more">{title}</span></Details> : <span>{title}</span>}{" "}
-      {!included && info && (
+      {!included && !considering && info && (
         <Button.Group style={{ display: "inline-flex" }}>
           <Button variant="default" size="xs" leftSection={<i className="fa-solid fa-plus" aria-hidden="true" />} onClick={() => onAdd(false)}>
             הוספה
