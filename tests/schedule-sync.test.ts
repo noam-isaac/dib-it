@@ -58,6 +58,7 @@ const setup = (persisted?: {
     status: "connecting" as SyncStatus,
     writes: 0,
     offline: false,
+    busy: false,
     hold: undefined as Promise<void> | undefined,
     ...persisted,
   }
@@ -80,6 +81,10 @@ const setup = (persisted?: {
     read,
     prepare: (value) => value,
     accept: async (expected, copy, apply, active) => {
+      if (state.busy) {
+        state.busy = false
+        throw new WorkspaceSaveError("Busy")
+      }
       if (!active() || read().version !== expected.version) return false
       if (apply) state.local = withLocalNavigation(copy.workspace, state.local)
       state.base = scheduleKey(copy.workspace)
@@ -682,6 +687,27 @@ test("another tab delaying the local step is temporary, so sync tries again", as
     await until(() => status === "error")
     sync.schedule(0)
     await until(() => status === "synced")
+  } finally {
+    sync.stop()
+  }
+})
+
+test("retrying a whole-copy choice that Google already saved does not ask again", async () => {
+  const { state, sync, review } = setup({
+    local: workspace("this-device"),
+    remote: workspace("other-device"),
+    base: undefined,
+  })
+  try {
+    state.busy = true
+    sync.resolve(review(), "upload")
+    await until(() => state.status === "error")
+    expect(state.remote).toEqual(state.local)
+    sync.schedule(0)
+    await until(() => ["conflict", "synced"].includes(state.status))
+    expect(state.status).toBe("synced")
+    expect(state.base).toBe(scheduleKey(workspace("this-device")))
+    expect(state.writes).toBe(1)
   } finally {
     sync.stop()
   }

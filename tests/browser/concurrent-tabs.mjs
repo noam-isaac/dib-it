@@ -431,6 +431,24 @@ const scenarios = {
     }
   },
 
+  "a page that stays open after it began to leave": async () => {
+    const { context, errors, tab } = await openContext()
+    const [page, gate] = [await tab(), await tab()]
+    // An answer without a page leaves this one open after beforeunload, as a stopped load or a file link does.
+    await context.route("**/no-page", route => route.fulfill({ status: 204 }))
+    const run = await inOrder(gate, [() => checkbox(page, ids[0], "02").click()])
+    await page.evaluate(() => { location.href = "/no-page" })
+    await gate.waitForFunction(() => JSON.parse(localStorage.getItem("Dib It")).plans[0].courses["2026a"][0].groups.length === 2)
+    await run()
+    await savesFinished(page)
+    const announced = await gate.evaluate(async () => (await navigator.locks.query()).held.map(item => item.name))
+    assert.ok(announced.includes("Dib It workspace revision 1"), "the next tab is told to wait for the edit stored while leaving")
+    await checkbox(page, ids[1], "02").click()
+    assert.deepEqual(groups(await reloaded([page, gate])), [["01", "02"], ["01", "02"], ["01"]], "the page keeps saving, each edit once")
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
   "a tab that never finishes saving": async () => {
     const { context, tab } = await openContext()
     const [page, gate] = [await tab(), await tab()]

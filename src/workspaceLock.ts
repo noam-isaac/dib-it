@@ -112,9 +112,11 @@ export const inWorkspaceLock = async <T>(
       lastTurn = performance.now()
       const latest = await publishedRevision(locks).catch(() => 0)
       await catchUp(latest, performance.now() + CATCH_UP_FOR).catch(() => {})
+      // A page can stay open after beforeunload; what it stored then has not been announced yet.
+      const storedWhileLeaving = outcome !== undefined
       const before = savedValues()
       const completed = run()
-      if (savedValues() !== before) {
+      if (storedWhileLeaving || savedValues() !== before) {
         // The save already succeeded; failing to announce it must not report otherwise.
         try { await publish(locks, Math.max(latest, visibleRevision()) + 1) } catch { /* Other tabs still take turns. */ }
       }

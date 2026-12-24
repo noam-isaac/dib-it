@@ -52,7 +52,7 @@ message, dialog closing or page reload waits for the actual result.
   still overwrite each other there. Editing is not blocked and no warning is shown.
 - **A tab still running an older version of the site** does not take the lock. It can
   overwrite, or be overwritten by, a simultaneous edit until it is refreshed.
-- **Closing or reloading a page** before an edit receives the lock stores the edit
+- **Closing, reloading or leaving a page** before an edit receives the lock stores the edit
   directly, without the lock. Otherwise it would be lost. This happens on `beforeunload`,
   because Firefox can stop a closing tab's script during `pagehide`; mobile browsers that
   send only `pagehide` use that. Saves normally take a few
