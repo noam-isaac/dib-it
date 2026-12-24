@@ -3,7 +3,8 @@ import { expect, test } from "bun:test"
 import { acceptAnnualFeed, annualYear, isAnnualFeed } from "../src/annualRegistry"
 import { annualChanges, applyAnnualChanges } from "../src/annualCourses"
 import { isScheduleBackup } from "../src/scheduleBackup"
-import { setConsidered } from "../src/considering"
+import { removeCourse, setConsidered } from "../src/considering"
+import type { DibIt } from "../src/models"
 import { activePlanView, normalizePlans, reconcileActivePlan, updateActivePlan } from "../src/plans"
 
 const source = "https://www.ims.tau.ac.il/Tal/KR/Search_P.aspx"
@@ -72,6 +73,25 @@ test("a mark that waits for classification changes nothing but the mark, and the
   }
   expect(resolve("2086", [["03"], []], ["a", true])).toEqual([{ id, groups: ["03"], considering: true }, { id, groups: [], considering: true }])
   expect(resolve("2087", [["01"], ["01"]], ["a", true], ["b", true], ["b", false])).toEqual([{ id, groups: ["01"] }, { id, groups: ["01"] }])
+})
+
+test("a course added again while an annual edit waits keeps the decision it was added with", () => {
+  const id = "12345678"
+  const add = (semester: string, mark: object) => (view: DibIt) =>
+    ({ ...view, courses: { ...view.courses, [semester]: [...view.courses?.[semester] ?? [], { id, ...mark }] } })
+  const resolve = (year: string, edits: [string, (view: DibIt) => DibIt][]) => {
+    const start = normalizePlans({ semester: `${year}a`, courses: {} })
+    const waiting = edits.reduce((workspace, [semester, edit]) => updateActivePlan(workspace, edit(activePlanView(workspace)), {}, semester), start)
+    acceptAnnualFeed({ version: 1, years: { [year]: data } })
+    const { courses } = reconcileActivePlan(waiting, importCatalogs(Object.fromEntries([`${year}a`, `${year}b`].map(semester =>
+      [semester, { [id]: { groups: [{ group: "01" }] } }])))).plans[0]!
+    return Object.values(courses!).flat()
+  }
+  const considered = { considering: true }, both = (mark: object) => [{ id, groups: [], ...mark }, { id, groups: [], ...mark }]
+  expect(resolve("2084", [["2084a", add("2084a", {})], ["2084a", view => removeCourse(view, "2084a", id)], ["2084a", add("2084a", considered)]])).toEqual(both(considered))
+  // Added once in each semester before it was known to be one course.
+  expect(resolve("2085", [["2085a", add("2085a", {})], ["2085b", add("2085b", considered)]])).toMatchObject(both(considered))
+  expect(resolve("2083", [["2083a", add("2083a", considered)], ["2083b", add("2083b", {})]]).map(course => course.considering)).toEqual([undefined, undefined])
 })
 
 test("a deferred edit to a course confirmed nonannual never changes the other semester", () => {

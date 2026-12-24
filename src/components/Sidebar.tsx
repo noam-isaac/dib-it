@@ -101,22 +101,27 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
   const clashes = useMemo(() => findClashes(), [findClashes])
   // The new card is added at the end of the list, often out of sight, so its clashes are also reported here. Only the
   // courses that were sure at that moment count: a later change to another course says nothing about the addition.
-  const [added, setAdded] = useState<{ id: string; sure: Record<string, string[]> }>()
-  const addedCourse = added && currentCourses.find(course => course.id === added.id)
-  const addedClash = useMemo(() => added && addedCourse && !isConsidered(addedCourse) ? findClashes((courses, key) =>
-    courses.filter(({ id }) => id === added.id || added.sure[key]?.includes(id)))[added.id] : undefined, [added, addedCourse, findClashes])
-  const addedClashes = hasClash(addedClash) ? addedClash : undefined
+  const [added, setAdded] = useState<{ id: string; sure: Record<string, string[]> }[]>([])
+  // Newest first, so an addition without a clash does not hide the alert about an earlier one.
+  const alert = useMemo(() => added.flatMap(addition => {
+    const { id, sure } = addition
+    const course = currentCourses.find(course => course.id === id)
+    const clashes = course && !isConsidered(course) ? findClashes((courses, key) =>
+      courses.filter(course => course.id === id || sure[key]?.includes(course.id)))[id] : undefined
+    return hasClash(clashes) ? [{ addition, id, clashes }] : []
+  })[0], [added, currentCourses, findClashes])
   // Once the clash is gone the alert is over, even if the same courses clash again later.
-  if (added && !addedClashes) setAdded(undefined)
-  const blocker = addedClashes && singleClash(addedClashes)
+  if (added.length > (alert ? 1 : 0)) setAdded(alert ? [alert.addition] : [])
+  const blocker = alert && singleClash(alert.clashes)
   const listRef = useRef<HTMLDivElement>(null)
   const closeAlert = () => {
-    setAdded(undefined)
+    setAdded([])
     // The pressed button disappears with the alert. Keep the keyboard next to the cards.
     listRef.current?.focus({ preventScroll: true })
   }
-  const answerAlert = (change: (view: DibIt) => DibIt) => {
-    void saveEdit(change, workspace.activePlanId, semester)
+  const answerAlert = (id: string, change: (view: DibIt) => DibIt) => {
+    // The addition may have failed to save, or another tab may have removed the course. Then there is nothing to answer.
+    void saveEdit(view => view.courses?.[semester]?.some(course => course.id === id) ? change(view) : view, workspace.activePlanId, semester)
     closeAlert()
   }
   const courseName = (id: string) => courseInfo[id]?.name ?? otherCatalog.courses[id]?.name ?? id
@@ -345,14 +350,20 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
           if (courseId && courseInfo[courseId] !== undefined) {
             setSearch("")
             // A course that was already here was not added now, so there is nothing to undo.
-            if (!selectedIds.has(courseId)) setAdded({ id: courseId,
-              sure: Object.fromEntries([semester, other].map(key => [key, sureCourses(dibIt.courses?.[key] ?? []).map(course => course.id)])) })
+            const addition = { id: courseId,
+              sure: Object.fromEntries([semester, other].map(key => [key, sureCourses(dibIt.courses?.[key] ?? []).map(course => course.id)])) }
+            if (!selectedIds.has(courseId)) setAdded(earlier => [addition, ...earlier])
+            let existed = false
             void saveEdit(current => {
               const courses = current.courses?.[semester] ?? []
-              return courses.some(course => course.id === courseId) ? current : {
+              existed = courses.some(course => course.id === courseId)
+              return existed ? current : {
                 ...current, courses: { ...current.courses, [semester]: [...courses, { id: courseId }] },
               }
-            }, workspace.activePlanId, semester)
+            }, workspace.activePlanId, semester).then(() => {
+              // Another tab added the course first, so undoing here would delete that tab's course.
+              if (existed) setAdded(additions => additions.filter(item => item !== addition))
+            })
           } else {
             setSearch(courseName)
           }
@@ -366,17 +377,17 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
         maxDropdownHeight={300}
       />
 
-      {added && addedClashes && <Alert role="alert" variant="default" p="xs" mb={10} style={{ flex: "none" }}
-        title={`${courseName(added.id)} נוסף למערכת`} withCloseButton closeButtonLabel="סגירה" onClose={closeAlert}>
-        <ClashNotes clashes={addedClashes} semester={semester} courseName={courseName} />
+      {alert && <Alert role="alert" variant="default" p="xs" mb={10} style={{ flex: "none" }}
+        title={`${courseName(alert.id)} נוסף למערכת`} withCloseButton closeButtonLabel="סגירה" onClose={closeAlert}>
+        <ClashNotes clashes={alert.clashes} semester={semester} courseName={courseName} />
         <Group gap={6} mt={8}>
-          <Button size="compact-sm" variant="default" onClick={() => answerAlert(view =>
-            setConsidered(view, semester, added.id, true))}>סימון בשיקול</Button>
-          {blocker && <Button size="compact-sm" variant="default" onClick={() => answerAlert(view =>
-            setConsidered(setConsidered(view, semester, added.id, true),
+          <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
+            setConsidered(view, semester, alert.id, true))}>סימון בשיקול</Button>
+          {blocker && <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
+            setConsidered(setConsidered(view, semester, alert.id, true),
               sure.some(course => course.id === blocker) ? semester : other, blocker, true))}>שניהם בשיקול</Button>}
-          <Button size="compact-sm" variant="default" onClick={() => answerAlert(view =>
-            removeCourse(view, semester, added.id))}>ביטול ההוספה</Button>
+          <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
+            removeCourse(view, semester, alert.id))}>ביטול ההוספה</Button>
         </Group>
       </Alert>}
 

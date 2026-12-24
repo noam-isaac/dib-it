@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
-import { chromium } from "playwright"
+import { chromium, firefox, webkit } from "playwright"
 import { createServer } from "vite"
-import { evaluateSaved } from "./saved-workspace.mjs"
+import { evaluateSaved, savesFinished } from "./saved-workspace.mjs"
 
+const engine = process.env.DIBIT_BROWSER ?? "chromium"
 const lesson = (group, type, day, time) => ({ group, lecturer: "", lessons: [{ day, time, type, building: "", room: "" }] })
 const exams = (first, second) => [["א", first], ["ב", second]].map(([moed, date]) => ({ moed, date, hour: "09:00", type: "בחינה סופית" }))
 const CORE = "10000001", OTHER = "10000002", BLOCKED = "10000003", SECOND_EXAM = "10000004", ELECTIVE = "10000005",
-  RIVAL = "10000006", CHANGE = "10000007", YEARLY = "10000008", TWICE = "10000009", SPRING = "10000010"
+  RIVAL = "10000006", CHANGE = "10000007", YEARLY = "10000008", TWICE = "10000009", SPRING = "10000010", UNCLEAR = "10000011"
 const catalog = {
   [CORE]: { name: "קורס ליבה", exams: exams("07/03/2027", "02/04/2027"),
     groups: [lesson("01", "שיעור", "א", "10:00-12:00"), lesson("02", "תרגיל", "ב", "10:00-11:00"), lesson("03", "תרגיל", "ג", "10:00-11:00")] },
@@ -18,6 +19,7 @@ const catalog = {
   [CHANGE]: { name: "קורס שדורש החלפה", exams: exams("05/02/2027", "10/03/2027"), groups: [lesson("01", "שיעור", "ב", "10:00-12:00")] },
   [YEARLY]: { name: "קורס שנתי", exams: [], groups: [lesson("01", "שיעור", "א", "10:00-12:00")] },
   [TWICE]: { name: "קורס עם שתי התנגשויות", exams: exams("20/01/2027", "12/03/2027"), groups: [lesson("01", "שיעור", "א", "11:00-12:00")] },
+  [UNCLEAR]: { name: "קורס עם נתונים סותרים", exams: [], groups: [lesson("01", "שיעור", "ו", "12:00-13:00"), lesson("01", "שיעור", "ו", "14:00-15:00")] },
 }
 const spring = { [YEARLY]: catalog[YEARLY],
   [SPRING]: { name: "קורס אביב", exams: exams("20/06/2027", "20/07/2027"), groups: [lesson("01", "שיעור", "א", "11:00-13:00")] } }
@@ -26,13 +28,18 @@ const annual = { version: 1, years: { "2027": {
   groups: { [YEARLY]: ["01"] }, exams: { [YEARLY]: { verifiedAt: "2026-12-01T00:00:00Z", groups: { "01": [] } } },
 } } }
 const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-test-considered-courses", server: { host: "127.0.0.1", port: 0 } })
+  cacheDir: `node_modules/.vite-test-considered-courses-${engine}`, server: { host: "127.0.0.1", port: 0 } })
 let browser
 try {
   await server.listen()
-  browser = await chromium.launch()
+  browser = await ({ chromium, firefox, webkit })[engine].launch()
   const open = async (courses, { width = 1280, tab = "schedule", theme = "apple", colorScheme = "light", next = [] } = {}) => {
-    const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme })
+    const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme })
+    return openTab(context, { semester: "2027a", tab, theme, degreeStartYear: "2027", school: "פקולטה", studyPlan: "תוכנית", courses: { "2027a": courses, "2027b": next } })
+  }
+  /** Another call with the same context opens a second tab of the same browser. */
+  const openTab = async (context, stored) => {
+    const page = await context.newPage()
     page.setDefaultTimeout(10000)
     const errors = []
     page.on("pageerror", error => errors.push(error.message))
@@ -51,10 +58,11 @@ try {
     await page.addInitScript(workspace => {
       localStorage.setItem("Dib It Fork Intro Seen", "true")
       if (!localStorage.getItem("Dib It")) localStorage.setItem("Dib It", workspace)
-    }, JSON.stringify({ semester: "2027a", tab, theme, degreeStartYear: "2027", school: "פקולטה", studyPlan: "תוכנית", courses: { "2027a": courses, "2027b": next } }))
+    }, JSON.stringify(stored))
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
     await page.locator("#course-list[aria-busy=false]").waitFor()
-    if (courses.length) await page.locator(`#course-${courses[0].id}`).waitFor()
+    const [first] = stored.courses["2027a"]
+    if (first) await page.locator(`#course-${first.id}`).waitFor()
 
     const card = id => page.locator(`#course-${id}`)
     const saved = (semester = "2027a") => evaluateSaved(page, semester => {
@@ -79,9 +87,9 @@ try {
     const finish = async () => {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scrolling")
       assert.deepEqual(errors, [])
-      await page.close()
+      await context.close()
     }
-    return { page, card, saved, savedMarks, shown, notes, alert, add, consider, decide, finish }
+    return { page, tab: () => openTab(context, stored), card, saved, savedMarks, shown, notes, alert, add, consider, decide, finish }
   }
   const sure = (id, ...groups) => ({ id, groups })
   const maybe = (id, ...groups) => ({ id, groups, considering: true })
@@ -167,6 +175,15 @@ try {
     await page.waitForFunction(() => document.querySelector("input[placeholder='חיפוש קורסים להוספה']").value === "")
     assert.equal(await alert.count(), 0)
 
+    // An addition without a clash leaves the open alert about the earlier one.
+    await add(BLOCKED)
+    await alert.waitFor()
+    await add(ELECTIVE)
+    assert.match(await alert.innerText(), /קורס חופף נוסף למערכת/)
+    await press("ביטול ההוספה")
+    await alert.waitFor({ state: "detached" })
+    assert.deepEqual(await savedMarks(), [CORE, OTHER, CHANGE, ELECTIVE], "undo removes the course that the alert names")
+
     // A clash that starts later belongs to the cards, not to an addition that was fine at the time.
     await consider(CORE)
     await add(BLOCKED)
@@ -195,6 +212,58 @@ try {
     await card(BLOCKED).getByText("בשיקול", { exact: true }).waitFor()
     assert.deepEqual([await tile("קורס ליבה"), await tile("קורס חופף")], [["none", "none"], ["dashed", "solid"]], "only the considered tile is outlined")
     await finish()
+  }
+
+  /** Edits are shown before they are stored, and another tab may save or fail in between. */
+  const simultaneous = async () => {
+    const [first, second] = [[core, sure(OTHER)], [core]]
+    const openBoth = async courses => {
+      const one = await open(courses), two = await one.tab()
+      // While the second tab holds the lock, every save waits in the order it was requested.
+      await two.page.evaluate(() => new Promise(held => {
+        void navigator.locks.request("Dib It workspace", () => new Promise(release => { window.__release = release; held() }))
+      }))
+      return { one, two, release: async () => { await two.page.evaluate(() => window.__release()); await savesFinished(one.page) } }
+    }
+    const press = ({ alert }, name) => alert.getByRole("button", { name, exact: true }).click()
+    const group = ({ card }, id) => card(id).getByRole("checkbox", { name: "קבוצה 01", exact: true }).check()
+
+    const edits = await openBoth(first)
+    await group(edits.two, OTHER)
+    await edits.one.consider(OTHER)
+    await edits.one.add(BLOCKED)
+    await press(edits.one, "ביטול ההוספה")
+    await edits.one.alert.waitFor({ state: "detached" })
+    await edits.release()
+    assert.deepEqual(await edits.two.saved(), [core, maybe(OTHER, "01")], "a mark keeps the other tab's group, and undo works before the addition is stored")
+    await edits.one.finish()
+
+    const same = await openBoth(second)
+    await same.two.add(BLOCKED)
+    await group(same.two, BLOCKED)
+    await same.one.add(BLOCKED)
+    await same.one.alert.waitFor()
+    await same.release()
+    await same.one.alert.waitFor({ state: "detached" })
+    assert.deepEqual(await same.one.saved(), [core, sure(BLOCKED, "01")], "a course that another tab added first cannot be undone here")
+    await same.one.finish()
+
+    const failing = await openBoth(second)
+    await failing.one.page.evaluate(() => {
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key !== "Dib It") return setItem.call(this, key, value)
+        Storage.prototype.setItem = setItem
+        throw new DOMException("quota", "QuotaExceededError")
+      }
+    })
+    await failing.one.add(BLOCKED)
+    await press(failing.one, "שניהם בשיקול")
+    await failing.release()
+    await failing.one.page.getByText("השינוי לא נשמר", { exact: true }).waitFor()
+    assert.deepEqual(await failing.one.saved(), [core], "when the addition fails, its answer does not change the sure course")
+    assert.deepEqual(await failing.one.shown(), [CORE])
+    await failing.one.page.context().close()
   }
 
   const examsTab = async () => {
@@ -297,11 +366,13 @@ try {
   }
 
   const exporting = async () => {
-    const { page, consider, finish } = await open([core, maybe(ELECTIVE, "01")])
+    const { page, card, consider, finish } = await open([core, maybe(ELECTIVE, "01"), maybe(UNCLEAR, "01")])
     const menu = async name => {
       await page.getByRole("button", { name: "פעולות", exact: true }).click()
       await page.getByRole("menuitem", { name, exact: true }).click()
     }
+    // Contradictory data of a considered course does not block a file that leaves the course out.
+    await card(UNCLEAR).getByText(/נתונים סותרים במקור/).waitFor()
     const downloads = []
     page.on("download", download => downloads.push(download))
     const downloading = page.waitForEvent("download")
@@ -311,7 +382,8 @@ try {
     const calendar = Buffer.concat(chunks).toString().replace(/\r?\n[ \t]/g, "")
     assert.equal(calendar.match(/BEGIN:VEVENT/g).length, 4, "two lessons and two exams of the sure course")
     assert.ok(calendar.includes("קורס ליבה") && !calendar.includes("קורס בחירה"))
-    await page.getByText(/הקורסים בשיקול לא נכללו: קורס בחירה\./).waitFor()
+    await page.getByText(/הקורסים בשיקול לא נכללו: קורס בחירה, קורס עם נתונים סותרים\./).waitFor()
+    await card(UNCLEAR).getByRole("button", { name: "הסרת הקורס" }).click()
 
     await menu("יצירת טופס רישום ב-Word")
     const dialog = page.getByRole("dialog")
@@ -357,9 +429,9 @@ try {
   }
 
   await Promise.all([marking(1280), marking(390), alerts(1280), alerts(390)])
-  await Promise.all([clashes(), examsTab(), plan()])
+  await Promise.all([clashes(), examsTab(), plan(), simultaneous()])
   await Promise.all([yearly(), otherSemester(), exporting(), readable("apple"), readable("google"), loading()])
-  console.log("PASS considered courses: marking, saved order, addition alert, red and quiet clashes, exams, study plan, annual courses, calendar, forms, dark and print, 390px")
+  console.log(`PASS ${engine} considered courses: marking, saved order, addition alert, simultaneous tabs, red and quiet clashes, exams, study plan, annual courses, calendar, forms, dark and print, 390px`)
 } finally {
   await browser?.close()
   await server.close()

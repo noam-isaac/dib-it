@@ -64,7 +64,8 @@ export const annualChanges = (previous: DibIt["courses"], view: DibIt): AnnualCh
     const changedGroups = candidates.filter(group => after
       ? !!before?.groups?.includes(group) !== !!after.groups?.includes(group)
       : before?.groups?.includes(group) || other?.groups?.includes(group))
-    const marked = !!before && !!after && !!other && !!before.considering !== !!after.considering && !!other.considering !== !!after.considering
+    // Adding the course here is a decision about the mark too.
+    const marked = !!after && !!other && (!before || !!before.considering !== !!after.considering) && !!other.considering !== !!after.considering
     const awaiting = awaitingClassification ? { awaitingClassification: true as const } : {}
     return [
       ...!!before !== !!after || changedGroups.length ? [{ semester, id, groups: after ? [...after.groups ?? []] : null, changedGroups, ...awaiting }] : [],
@@ -98,7 +99,8 @@ export const applyAnnualChanges = (view: DibIt, changes: AnnualChange[], catalog
       pending.push(change)
       continue
     }
-    const mark = courses[change.semester]?.find(course => course.id === change.id)?.considering
+    // Read the saved schedule: an earlier waiting removal may already have dropped the course from `courses`.
+    const mark = view.courses?.[change.semester]?.find(course => course.id === change.id)?.considering
     // Apply only the user's delta; selections they did not edit remain owned by their semester.
     for (const semester of [change.semester, otherSemester(change.semester)]) {
       const list = courses[semester] ?? []
