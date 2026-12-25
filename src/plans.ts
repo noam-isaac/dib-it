@@ -4,6 +4,7 @@ import { annualChanges, applyAnnualChanges, reconcileAnnualCourses } from "./ann
 
 import { z } from "zod"
 import { schedulePlanSchema, workspaceSchema } from "./schemas"
+import { joinCourses, splitCourses } from "./considering"
 import { decodeWorkspace, navigationFields, planFields, sharedFields } from "./workspaceFormat"
 export type SchedulePlan = Pick<z.infer<typeof schedulePlanSchema>, keyof typeof schedulePlanSchema.shape>
 export type PlanWorkspace = Pick<z.infer<typeof workspaceSchema>, keyof typeof workspaceSchema.shape>
@@ -11,20 +12,23 @@ export type PlanWorkspace = Pick<z.infer<typeof workspaceSchema>, keyof typeof w
 /** All historical layouts use the same versioned, side-effect-free decoder. */
 export const normalizePlans = (data: DibIt | PlanWorkspace): PlanWorkspace => decodeWorkspace(data)
 
-export const activePlanView = (workspace: PlanWorkspace): DibIt => {
+/** The active plan with its courses in one list, as they are saved. */
+const savedPlanView = (workspace: PlanWorkspace): DibIt => {
   const plan = workspace.plans.find(plan => plan.id === workspace.activePlanId)!
   const pick = (source: object, fields: readonly string[]) => Object.fromEntries(Object.entries(source).filter(([key]) => fields.includes(key)))
   return { ...pick(workspace, [...navigationFields, ...sharedFields]), ...pick(plan, planFields), activePlanId: plan.id }
 }
+export const activePlanView = (workspace: PlanWorkspace): DibIt => splitCourses(savedPlanView(workspace))
 
 export const updateActivePlan = (workspace: PlanWorkspace, view: DibIt, catalogs: Record<string, CatalogCourses> = {}, editSemester = view.semester): PlanWorkspace => {
   // A callback from a plan that was switched away from must not overwrite the new plan.
   if (view.activePlanId && view.activePlanId !== workspace.activePlanId) return workspace
   const shared = Object.fromEntries(Object.entries(view).filter(([key]) => [...navigationFields, ...sharedFields].includes(key as typeof navigationFields[number] | typeof sharedFields[number])))
-  const data = Object.fromEntries(planFields.map(key => [key, view[key]]))
   const previous = workspace.plans.find(plan => plan.id === workspace.activePlanId)!
+  const saved = { ...view, courses: joinCourses(previous.courses, view) }
+  const data = Object.fromEntries(planFields.map(key => [key, saved[key]]))
   // A stale control can edit its rendered semester while navigation has moved on.
-  const changes = annualChanges(previous.courses, { ...view, semester: editSemester })
+  const changes = annualChanges(previous.courses, { ...saved, semester: editSemester })
   const pendingAnnualChanges = [...previous.pendingAnnualChanges ?? [], ...changes]
   return reconcileActivePlan({
     ...workspace,
@@ -36,7 +40,7 @@ export const updateActivePlan = (workspace: PlanWorkspace, view: DibIt, catalogs
 
 export const reconcileActivePlan = (workspace: PlanWorkspace, catalogs: Record<string, CatalogCourses>): PlanWorkspace => {
   const plan = workspace.plans.find(plan => plan.id === workspace.activePlanId)!
-  const view = activePlanView(workspace)
+  const view = savedPlanView(workspace)
   const { courses, pending } = applyAnnualChanges(view, plan.pendingAnnualChanges ?? [], catalogs)
   const reconciled = reconcileAnnualCourses({ ...view, courses }, catalogs, pending)
   if (JSON.stringify(plan.courses ?? {}) === JSON.stringify(reconciled) &&

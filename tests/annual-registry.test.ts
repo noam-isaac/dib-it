@@ -3,6 +3,9 @@ import { expect, test } from "bun:test"
 import { acceptAnnualFeed, annualYear, isAnnualFeed } from "../src/annualRegistry"
 import { annualChanges, applyAnnualChanges } from "../src/annualCourses"
 import { isScheduleBackup } from "../src/scheduleBackup"
+import { removeCourse, setConsidered } from "../src/considering"
+import type { DibIt } from "../src/models"
+import { activePlanView, normalizePlans, reconcileActivePlan, updateActivePlan } from "../src/plans"
 
 const source = "https://www.ims.tau.ac.il/Tal/KR/Search_P.aspx"
 const data = { source, filter: "ckSem=0", verifiedAt: "2026-09-09", groups: { "12345678": ["01"] } }
@@ -34,6 +37,61 @@ test("edits made before a year's classification survive until the feed arrives",
   const resolved = applyAnnualChanges(view, waiting.pending, importCatalogs(catalogs))
   expect(resolved.pending).toEqual([])
   expect(resolved.courses).toEqual({ "2097a": [], "2097b": [] })
+})
+
+test("marking a course before its year is classified reaches the other semester later", () => {
+  const course = { id: "12345678", groups: ["01"] }
+  const catalogs = importCatalogs(Object.fromEntries(["2092a", "2092b"].map(semester =>
+    [semester, { [course.id]: { groups: [{ group: "01" }] } }])))
+  const start = normalizePlans({ semester: "2092a", courses: { "2092a": [course], "2092b": [course] } })
+  const mark = (workspace: typeof start, semester: string, value: boolean) =>
+    updateActivePlan(workspace, setConsidered({ ...activePlanView(workspace), semester }, semester, course.id, value), {}, semester)
+  const marks = (workspace: typeof start) => Object.values(workspace.plans[0]!.courses!).flat().map(({ considering }) => considering)
+  const waiting = mark(start, "2092a", true)
+  expect(marks(waiting)).toEqual([true, undefined])
+  expect(isScheduleBackup(waiting)).toBe(true)
+  acceptAnnualFeed({ version: 1, years: { "2092": data } })
+  expect(marks(reconcileActivePlan(waiting, catalogs))).toEqual([true, true])
+  // A later decision wins over the one that is still waiting for the catalogs.
+  const decided = reconcileActivePlan(mark(waiting, "2092a", false), catalogs)
+  expect(marks(decided)).toEqual([undefined, undefined])
+  expect(decided.plans[0]!.pendingAnnualChanges).toBeUndefined()
+})
+
+test("a mark that waits for classification changes nothing but the mark, and the last one wins", () => {
+  const id = "12345678"
+  const resolve = (year: string, groups: string[][], ...marks: [string, boolean][]) => {
+    const semesters = [`${year}a`, `${year}b`]
+    const start = normalizePlans({ semester: semesters[0], courses: Object.fromEntries(semesters.map((semester, index) => [semester, [{ id, groups: groups[index]! }]])) })
+    const waiting = marks.reduce((workspace, [part, value]) =>
+      updateActivePlan(workspace, setConsidered(activePlanView(workspace), year + part, id, value), {}, year + part), start)
+    acceptAnnualFeed({ version: 1, years: { [year]: data } })
+    // Group "03" belongs to one semester only. The mark does not have to wait for the catalogs.
+    const plan = reconcileActivePlan(waiting, {}).plans[0]!
+    expect(plan.pendingAnnualChanges).toBeUndefined()
+    return Object.values(plan.courses!).flat()
+  }
+  expect(resolve("2086", [["03"], []], ["a", true])).toEqual([{ id, groups: ["03"], considering: true }, { id, groups: [], considering: true }])
+  expect(resolve("2087", [["01"], ["01"]], ["a", true], ["b", true], ["b", false])).toEqual([{ id, groups: ["01"] }, { id, groups: ["01"] }])
+})
+
+test("a course added again while an annual edit waits keeps the decision it was added with", () => {
+  const id = "12345678"
+  const add = (semester: string, mark: object) => (view: DibIt) =>
+    ({ ...view, courses: { ...view.courses, [semester]: [...view.courses?.[semester] ?? [], { id, ...mark }] } })
+  const resolve = (year: string, edits: [string, (view: DibIt) => DibIt][]) => {
+    const start = normalizePlans({ semester: `${year}a`, courses: {} })
+    const waiting = edits.reduce((workspace, [semester, edit]) => updateActivePlan(workspace, edit(activePlanView(workspace)), {}, semester), start)
+    acceptAnnualFeed({ version: 1, years: { [year]: data } })
+    const { courses } = reconcileActivePlan(waiting, importCatalogs(Object.fromEntries([`${year}a`, `${year}b`].map(semester =>
+      [semester, { [id]: { groups: [{ group: "01" }] } }])))).plans[0]!
+    return Object.values(courses!).flat()
+  }
+  const considered = { considering: true }, both = (mark: object) => [{ id, groups: [], ...mark }, { id, groups: [], ...mark }]
+  expect(resolve("2084", [["2084a", add("2084a", {})], ["2084a", view => removeCourse(view, "2084a", id)], ["2084a", add("2084a", considered)]])).toEqual(both(considered))
+  // Added once in each semester before it was known to be one course.
+  expect(resolve("2085", [["2085a", add("2085a", {})], ["2085b", add("2085b", considered)]])).toMatchObject(both(considered))
+  expect(resolve("2083", [["2083a", add("2083a", considered)], ["2083b", add("2083b", {})]]).map(course => course.considering)).toEqual([undefined, undefined])
 })
 
 test("a deferred edit to a course confirmed nonannual never changes the other semester", () => {

@@ -4,7 +4,6 @@ import {
   collectExams,
   dateKey,
   filterExamDates,
-  isCourseScheduled,
   parseDateString,
 } from "../src/exams"
 
@@ -36,18 +35,14 @@ const exams = collectExams(
 )
 
 describe("scheduled course exams", () => {
-  test("a sidebar course appears only with a currently valid selected group", () => {
-    expect(isCourseScheduled({ id: "first" }, importSemesterCourses("2026a", { course: info.first }).course)).toBe(false)
-    expect(isCourseScheduled({ id: "first", groups: [] }, importSemesterCourses("2026a", { course: info.first }).course)).toBe(
-      false,
-    )
-    expect(
-      isCourseScheduled({ id: "first", groups: ["stale"] }, importSemesterCourses("2026a", { course: info.first }).course),
-    ).toBe(false)
-    expect(isCourseScheduled({ id: "first", groups: ["01"] }, importSemesterCourses("2026a", { course: info.first }).course)).toBe(
-      true,
-    )
-    expect(isCourseScheduled({ id: "missing", groups: ["01"] })).toBe(false)
+  test("a course has its exams before a group is chosen, and a chosen group has to exist", () => {
+    const catalog = importSemesterCourses("2026a", info)
+    const dates = (groups?: string[]) => collectExams([{ id: "first", groups }], catalog).map(exam => exam.key)
+    expect(dates()).toEqual(["2026-02-01", "2026-02-03"])
+    expect(dates([])).toEqual(dates())
+    expect(dates(["01"])).toEqual(dates())
+    expect(dates(["stale"])).toEqual([])
+    expect(collectExams([{ id: "missing" }], catalog)).toEqual([])
   })
   test("catalog discovery includes unselected courses and every exam sitting", () => {
     expect(exams.map((exam) => exam.course.id)).toEqual([
@@ -111,7 +106,7 @@ describe("calendar date filtering", () => {
   })
 })
 
-test("calendar export excludes unselected and stale-group courses", async () => {
+test("calendar export has the exams of a course without a chosen group, but not of a stale group", async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async () =>
     new Response(
@@ -132,9 +127,9 @@ test("calendar export excludes unselected and stale-group courses", async () => 
       ],
       importSemesterCourses("2026a", info),
     )
-    expect(result.match(/BEGIN:VEVENT/g)).toHaveLength(2)
+    expect(result.match(/BEGIN:VEVENT/g)).toHaveLength(3)
     expect(result).toContain("20260201")
-    expect(result).not.toContain("20260202")
+    expect(result).toContain("20260202")
   } finally {
     globalThis.fetch = originalFetch
   }

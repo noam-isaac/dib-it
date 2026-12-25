@@ -25,3 +25,7 @@ export const getGoogleConfig = (
     return undefined
   return config as GoogleConfig
 }
+
+/** The preview site saves its own test copy, so it can never change a real schedule. */
+export const googleCollection = (hostname: string) =>
+  hostname.startsWith("preview.") ? "previewUsers" : "users"

@@ -19,13 +19,6 @@ export const parseDateString = (value?: string): Date | undefined => {
 export const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 
-export const isCourseScheduled = (
-  course: DibItCourse,
-  info?: CatalogCourse,
-) =>
-  selectedGroups(course, info).length > 0
-
-
 export interface CourseExam {
   id: string
   course: DibItCourse
@@ -37,12 +30,14 @@ export interface CourseExam {
 }
 
 export type ExamScope = "scheduled" | "catalog"
-/** Selection filters resolved data; it never changes the catalog or source authority. */
+/** Selection filters resolved data; it never changes the catalog or source authority.
+ * Without a chosen group there is nothing to filter by, so the course has the exams of all its groups. */
 export const courseExamSources = (course: DibItCourse, info: CatalogCourse | undefined, scope: ExamScope = "scheduled"): ExamData[] => {
   if (!info) return []
-  const groups = scope === "catalog" ? [...info.groups.keys()] : selectedGroups(course, info).map(group => group.group)
+  const all = scope === "catalog" || !course.groups?.length
+  const groups = all ? [...info.groups.keys()] : selectedGroups(course, info).map(group => group.group)
   return [...new Set(groups.length ? groups.map(group => info.groupExamData.get(group) ?? info.examData)
-    : scope === "catalog" ? [info.examData] : [])]
+    : all ? [info.examData] : [])]
 }
 
 export const examDataWarnings = (courses: DibItCourse[], info: CatalogCourses, scope: ExamScope = "scheduled") =>

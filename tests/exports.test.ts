@@ -12,7 +12,7 @@ const template = async () => {
   const data = await readFile(new URL("../src/assets/registration-template.doc", import.meta.url))
   return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
 }
-import { getGoogleConfig } from "../src/googleConfig"
+import { getGoogleConfig, googleCollection } from "../src/googleConfig"
 import { isScheduleBackup } from "../src/scheduleBackup"
 import { collectExams } from "../src/exams"
 
@@ -267,6 +267,14 @@ describe("Google configuration and backup compatibility", () => {
     expect(
       getGoogleConfig({ VITE_ENABLE_GOOGLE_SYNC: "false" }, legacy),
     ).toBeUndefined()
+  })
+  test("only the preview site saves its Google copy under the test name", () => {
+    expect(googleCollection("preview.dib-it.noam-isaac.com")).toBe(
+      "previewUsers",
+    )
+    expect(googleCollection("dib-it.noam-isaac.com")).toBe("users")
+    expect(googleCollection("dib-it.vercel.app")).toBe("users")
+    expect(googleCollection("127.0.0.1")).toBe("users")
   })
   test("old schedule backups restore, invalid course/group shapes do not", () => {
     expect(

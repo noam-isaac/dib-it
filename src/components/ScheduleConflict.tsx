@@ -58,6 +58,7 @@ const settingValue = (key: string, value: unknown) => {
       : value === "google"
         ? "גוגל"
         : "ברירת מחדל"
+  if (key === "considering") return value ? "כן" : "לא"
   return typeof value === "string" ? value : JSON.stringify(value)
 }
 const selectionDescription = (course: DibItCourse) =>
@@ -72,7 +73,7 @@ const selectionDescription = (course: DibItCourse) =>
   ].join(" · ")
 const pendingDescription = (
   change: NonNullable<SchedulePlan["pendingAnnualChanges"]>[number],
-) =>
+) => change.marked ? `${semesterName(change.semester)}: שינוי הסימון ״אולי״` :
   [
     `${semesterName(change.semester)}: ${change.groups === null ? "הסרת הקורס" : `קבוצות ${change.groups.join(", ") || "ללא בחירה"}`}`,
     ...(change.changedGroups
@@ -167,6 +168,7 @@ const fieldLabels: Record<string, string> = {
   name: "שם המערכת",
   color: "צבע",
   studyPlanCategory: "קטגוריה בתוכנית הלימודים",
+  considering: "סימון ״אולי״",
   awaitingClassification: "ממתין לסיווג",
   school: "חוג",
   studyPlan: "תוכנית לימודים",

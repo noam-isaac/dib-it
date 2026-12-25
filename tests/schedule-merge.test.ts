@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { activePlanView, normalizePlans, updateActivePlan } from "../src/plans"
 import { annualGroupIds } from "../src/annualCourses"
+import { setConsidered } from "../src/considering"
 import {
   compareSchedules,
   retainMergeChoices,
@@ -789,4 +790,27 @@ test("retaining a deleted course reveals its ordering choice and retains both an
   )
   expect(deleted.choices).toEqual({ [courseKey]: "local" })
   expect(ids(deleted)).toEqual(["b", "a"])
+})
+
+test("marking courses on two devices never becomes an ordering conflict", () => {
+  const base = workspace("a", "b", "c")
+  const semester = Object.keys(base.plans[0]!.courses!)[0]!
+  const mark = (id: string) => updateActivePlan(base, setConsidered(activePlanView(base), semester, id, true))
+  const merged = compareSchedules(base, mark("a"), mark("c"))
+  expect(merged.unresolved).toEqual([])
+  expect(merged.workspace?.plans[0]!.courses![semester]!.map(({ id, considering }) => [id, !!considering]))
+    .toEqual([["a", true], ["b", false], ["c", true]])
+})
+
+test("a mark on one device and groups on another are both kept for the student to choose", () => {
+  const base = workspace("a", "b")
+  const semester = Object.keys(base.plans[0]!.courses!)[0]!
+  const view = activePlanView(base)
+  const marked = updateActivePlan(base, setConsidered(view, semester, "a", true))
+  const edit = (id: string) => updateActivePlan(base, { ...view, courses: { ...view.courses,
+    [semester]: view.courses![semester]!.map(course => course.id === id ? { ...course, groups: ["09"] } : course) } })
+  expect(compareSchedules(base, marked, edit("b")).workspace?.plans[0]!.courses![semester]).toMatchObject([{ id: "a", considering: true }, { id: "b", groups: ["09"] }])
+  const { unresolved, workspace: merged } = compareSchedules(base, marked, edit("a"))
+  expect(merged).toBeUndefined()
+  expect(unresolved.map(({ kind, courseId }) => [kind, courseId])).toEqual([["course", "a"]])
 })

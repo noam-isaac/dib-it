@@ -15,6 +15,7 @@
 
 ## Gotchas
 
+- Save schedule changes only through `saveEdit`, `replaceWorkspace` (`src/models.ts`) or `inWorkspaceLock` (`src/workspaceLock.ts`). Writing to storage directly can lose edits made in another tab.
 - Preview deployments, and local dev with the maintainer's `.env.local`, use the production Firebase project, so signed-in edits there change real data.
 - A browser test that starts a Vite server needs its own `cacheDir`; sharing the dev server's cache can crash a running preview.
 - Read [MAINTAINING.md](MAINTAINING.md) before changing data feeds or interface colors. The feeds are generated and published by the separate Tools repository; `vendor/tau-tools` is only a pinned submodule of it, so editing it here does not change the app's data.

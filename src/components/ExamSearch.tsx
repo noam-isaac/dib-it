@@ -12,8 +12,9 @@ import {
 import ExamDataNotice from "./ExamDataNotice"
 import { useMemo, useState } from "react"
 import { useCourseInfo } from "../CourseInfoContext"
-import { collectExams, filterExamDates, isCourseScheduled } from "../exams"
+import { collectExams, filterExamDates } from "../exams"
 import { useDibIt } from "../models"
+import { addCourse, allCourses, isConsidered } from "../considering"
 import { getColor } from "../utilities"
 import { searchItems } from "../search"
 import { useCourseFocus } from "../CourseFocusContext"
@@ -31,7 +32,7 @@ const ExamSearch = ({ initialDate }: { initialDate: string }) => {
   const [advanced, setAdvanced] = useState(false)
   const [page, setPage] = useState(1)
   const semester = dibIt.semester ?? ""
-  const currentCourses = dibIt.courses?.[semester] ?? []
+  const currentCourses = allCourses(dibIt, semester)
   const exams = useMemo(
     () =>
       collectExams(
@@ -60,13 +61,8 @@ const ExamSearch = ({ initialDate }: { initialDate: string }) => {
     (!faculty || info[exam.course.id]?.faculty === faculty) && matchingCourses.has(exam.course.id))
   const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
   const visiblePage = Math.min(page, totalPages)
-  const addCourse = (id: string) => {
-    setDibIt(current => {
-      const courses = current.courses?.[semester] ?? []
-      return courses.some(course => course.id === id) ? current : {
-        ...current, courses: { ...current.courses, [semester]: [...courses, { id }] },
-      }
-    })
+  const add = (id: string) => {
+    setDibIt(current => addCourse(current, semester, id))
     revealCourse(id)
   }
   return (
@@ -173,9 +169,8 @@ const ExamSearch = ({ initialDate }: { initialDate: string }) => {
                   </Text>
                   <Text size="xs" c="dimmed">
                     {exam.course.id}
-                    {selected &&
-                    isCourseScheduled(selected, info[exam.course.id])
-                      ? " · במערכת שלי"
+                    {selected
+                      ? isConsidered(selected) ? " · אולי" : " · במערכת שלי"
                       : ""}
                   </Text>
                 </div>
@@ -183,7 +178,7 @@ const ExamSearch = ({ initialDate }: { initialDate: string }) => {
                   component="button"
                   className="dont-print"
                   size="xs"
-                  onClick={() => addCourse(exam.course.id)}
+                  onClick={() => add(exam.course.id)}
                 >
                   {selected ? "בחירת קבוצות" : "הוספת קורס"}
                 </Anchor>

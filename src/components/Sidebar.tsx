@@ -3,8 +3,10 @@ import { booleanSchema, generalInfoSchema } from "../schemas"
 import { selectedCatalogConflicts } from "../catalog"
 import {
   ActionIcon,
+  Alert,
   Autocomplete,
   Button,
+  Group,
   Menu,
   Loader,
   Select,
@@ -12,14 +14,18 @@ import {
 } from "@mantine/core"
 import { modals } from "@mantine/modals"
 import { notifications } from "@mantine/notifications"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useCourseInfo } from "../CourseInfoContext"
 import { useLocalStorage, useURLValue } from "../hooks"
-import { DibItCourse, saveEdit, useWorkspace } from "../models"
+import { DibIt, DibItCourse, saveEdit, useWorkspace } from "../models"
 import { activePlanView } from "../plans"
+import { annualGroupIds, otherSemester } from "../annualCourses"
+import { useCatalog } from "../useCatalog"
 import { prepareSearch, searchItems } from "../search"
 import { examDataWarnings } from "../exams"
 import { getICS } from "../serialize"
+import { addCourse, allCourses, isConsidered, removeCourse, setConsidered } from "../considering"
+import { hasClash, scheduleClashes, singleClash } from "../scheduleClashes"
 import {
   downloadFile,
   downloadBlob,
@@ -28,6 +34,8 @@ import {
   uploadJson,
 } from "../utilities"
 import AutoBidModal from "./AutoBidModal"
+import ClashNotes from "./ClashNotes"
+import ConsideredChoice from "./ConsideredChoice"
 import CourseCard from "./CourseCard"
 import GoogleSyncToggle from "./GoogleSyncToggle"
 import RegistrationModal from "./RegistrationModal"
@@ -62,25 +70,64 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
     defaultValue: false,
   })
   const workspace = useWorkspace()
-  const dibIt = activePlanView(workspace)
+  const dibIt = useMemo(() => activePlanView(workspace), [workspace])
   const activePlan = workspace.plans.find(plan => plan.id === workspace.activePlanId)!
   const [generalInfo, loadingSemesters, semesterLoad] = useURLValue(
     dataUrls.info, generalInfoSchema
   )
 
-  let currentCourses: DibItCourse[] = []
-
-
-  if (
-    dibIt.semester !== undefined &&
-    dibIt.courses !== undefined &&
-    dibIt.courses[dibIt.semester] !== undefined
-  ) {
-    currentCourses = dibIt.courses[dibIt.semester] ?? []
-  }
   const semester = dibIt.semester ?? ""
-  const hasCatalogConflicts = selectedCatalogConflicts(currentCourses, courseInfo).length > 0
+  const sure = dibIt.courses?.[semester] ?? []
+  const considered = dibIt.considered?.[semester] ?? []
+  const currentCourses = [...sure, ...considered]
+  const isContradictory = (course: DibItCourse) => selectedCatalogConflicts([course], courseInfo).length > 0
+  const hasCatalogConflicts = sure.some(isContradictory)
+  const other = semester && otherSemester(semester)
+  // The other semester waits for the shown one, so it cannot slow down the first display.
+  const otherCatalog = useCatalog(catalogReady ? other : undefined, dibIt.customCourses)
+  const findClashes = useMemo(() => (pick = (courses: DibItCourse[], _semester: string) => courses) => {
+    const part = (key: string, catalog: typeof courseInfo) => ({ semester: key, catalog, courses: pick(allCourses(dibIt, key), key) })
+    return scheduleClashes(part(semester, courseInfo), otherCatalog.ready ? part(other, otherCatalog.courses) : undefined,
+      id => annualGroupIds(dibIt, semester, id))
+  }, [dibIt, semester, other, courseInfo, otherCatalog.ready, otherCatalog.courses])
+  const clashes = useMemo(() => findClashes(), [findClashes])
+  // The new card is added at the end of the list, often out of sight, so its clashes are also reported here. Only the
+  // courses that were sure at that moment count: a later change to another course says nothing about the addition.
+  const [added, setAdded] = useState<{ id: string; sure: Record<string, string[]> }[]>([])
+  // Newest first, so an addition without a clash does not hide the alert about an earlier one.
+  const alert = useMemo(() => added.flatMap(addition => {
+    const { id, sure } = addition
+    const course = allCourses(dibIt, semester).find(course => course.id === id)
+    const clashes = course && !isConsidered(course) ? findClashes((courses, key) =>
+      courses.filter(course => course.id === id || sure[key]?.includes(course.id)))[id] : undefined
+    return hasClash(clashes) ? [{ addition, id, clashes }] : []
+  })[0], [added, dibIt, semester, findClashes])
+  // Once the clash is gone the alert is over, even if the same courses clash again later.
+  if (added.length > (alert ? 1 : 0)) setAdded(alert ? [alert.addition] : [])
+  const blocker = alert && singleClash(alert.clashes)
+  const listRef = useRef<HTMLDivElement>(null)
+  const closeAlert = () => {
+    setAdded([])
+    // The pressed button disappears with the alert. Keep the keyboard next to the cards.
+    listRef.current?.focus({ preventScroll: true })
+  }
+  const answerAlert = (id: string, change: (view: DibIt) => DibIt) => {
+    // The addition may have failed to save, or another tab may have removed the course. Then there is nothing to answer.
+    void saveEdit(view => allCourses(view, semester).some(course => course.id === id) ? change(view) : view, workspace.activePlanId, semester)
+    closeAlert()
+  }
+  const courseName = (id: string) => courseInfo[id]?.name ?? otherCatalog.courses[id]?.name ?? id
   const selectedIds = new Set(currentCourses.map(course => course.id))
+  const card = (course: DibItCourse) => (
+    <CourseCard
+      key={course.id}
+      id={course.id}
+      semester={semester}
+      compactView={compactView}
+      clashes={clashes[course.id]}
+      courseName={courseName}
+    />
+  )
 
   return (
     <div
@@ -181,18 +228,23 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
               disabled={!catalogReady || hasCatalogConflicts}
               leftSection={<i className="fa-solid fa-calendar" aria-hidden="true" />}
               onClick={async () => {
+                const omitted = considered.length ? `קורסים שסומנו ״אולי״ לא נכללו: ${considered.map(course => courseName(course.id)).join(", ")}.` : ""
+                if (!sure.length && omitted) {
+                  notifications.show({ title: "אין קורסים בטוחים לייצוא", message: omitted, color: "yellow", style: { direction: "rtl" } })
+                  return
+                }
                 try {
-                  const ics = await getICS(semester, currentCourses, courseInfo)
+                  const ics = await getICS(semester, sure, courseInfo)
                   downloadFile(
                     "calendar.ics",
                     "data:text/calendar;charset=utf-8," +
                       encodeURIComponent(ics)
                   )
-                  const warnings = examDataWarnings(currentCourses, courseInfo)
+                  const warnings = examDataWarnings(sure, courseInfo)
                   notifications.show({
                     title: warnings.length ? "הייצוא הושלם עם נתוני בחינות חלקיים או לא עדכניים" : "הייצוא הושלם בהצלחה",
                     message:
-                      [...warnings, "כעת עליכם לבצע ייבוא לקובץ ה-ICS שהורד. לחצו כאן כדי לפתוח את חלון הייבוא של Google Calendar."].join(" "),
+                      [...warnings, omitted, "כעת עליכם לבצע ייבוא לקובץ ה-ICS שהורד. לחצו כאן כדי לפתוח את חלון הייבוא של Google Calendar."].filter(Boolean).join(" "),
                     style: { direction: "rtl" },
                     icon: <i className="fa-solid fa-check" aria-hidden="true" />,
                     color: warnings.length ? "yellow" : "green",
@@ -228,12 +280,13 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
                   size: "lg",
                   centered: true,
                   children: (
-                    <RegistrationModal
+                    <ConsideredChoice sure={sure} considered={considered.filter(course => !isContradictory(course))}
+                      omitted={considered.filter(isContradictory).map(course => courseName(course.id))}>{courses => <RegistrationModal
                       planName={activePlan.name}
                       semester={semester}
-                      courses={currentCourses}
+                      courses={courses}
                       info={courseInfo}
-                    />
+                    />}</ConsideredChoice>
                   ),
                 })
               }
@@ -255,7 +308,7 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
               onClick={() =>
                 modals.open({
                   title: "המלצות בידינג אוטומטיות",
-                  children: <AutoBidModal courses={currentCourses} />,
+                  children: <ConsideredChoice sure={sure} considered={considered}>{courses => <AutoBidModal key={courses.length} courses={courses} />}</ConsideredChoice>,
                   centered: true,
                 })
               }
@@ -289,12 +342,19 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
           const courseId = split[split.length - 1]?.split(")")[0]
           if (courseId && courseInfo[courseId] !== undefined) {
             setSearch("")
+            // A course that was already here was not added now, so there is nothing to undo.
+            const addition = { id: courseId,
+              sure: Object.fromEntries([semester, other].map(key => [key, (dibIt.courses?.[key] ?? []).map(course => course.id)])) }
+            if (!selectedIds.has(courseId)) setAdded(earlier => [addition, ...earlier])
+            let existed = false
             void saveEdit(current => {
-              const courses = current.courses?.[semester] ?? []
-              return courses.some(course => course.id === courseId) ? current : {
-                ...current, courses: { ...current.courses, [semester]: [...courses, { id: courseId }] },
-              }
-            }, workspace.activePlanId, semester)
+              const updated = addCourse(current, semester, courseId)
+              existed = updated === current
+              return updated
+            }, workspace.activePlanId, semester).then(() => {
+              // Another tab added the course first, so undoing here would delete that tab's course.
+              if (existed) setAdded(additions => additions.filter(item => item !== addition))
+            })
           } else {
             setSearch(courseName)
           }
@@ -308,15 +368,26 @@ const Sidebar = ({ catalogReady, onExport }: { catalogReady: boolean; onExport: 
         maxDropdownHeight={300}
       />
 
-      <div id="course-list" aria-busy={!catalogReady}>
-      {catalogReady && currentCourses.map((course, index) => (
-        <CourseCard
-          key={course.id}
-          index={index}
-          semester={semester}
-          compactView={compactView}
-        />
-      ))}
+      {alert && <Alert role="alert" variant="default" p="xs" mb={10} style={{ flex: "none" }}
+        title={`${courseName(alert.id)} נוסף למערכת`} withCloseButton closeButtonLabel="סגירה" onClose={closeAlert}>
+        <ClashNotes calm clashes={alert.clashes} semester={semester} courseName={courseName} />
+        <Group gap={6} mt={8}>
+          <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
+            setConsidered(view, semester, alert.id, true))}>סימון ״אולי״</Button>
+          {blocker && <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
+            blocker.semesters.reduce((marked, key) => setConsidered(marked, key, blocker.id, true),
+              setConsidered(view, semester, alert.id, true)))}>שניהם ״אולי״</Button>}
+          <Button size="compact-sm" variant="default" onClick={() => answerAlert(alert.id, view =>
+            removeCourse(view, semester, alert.id))}>ביטול ההוספה</Button>
+        </Group>
+      </Alert>}
+
+      <div id="course-list" ref={listRef} tabIndex={-1} role="group" aria-label="הקורסים במערכת" aria-busy={!catalogReady}>
+      {catalogReady && [
+        ...sure.map(card),
+        considered.length > 0 && <h3 key="considered" className="considered-heading">אולי ({considered.length})</h3>,
+        ...considered.map(card),
+      ]}
       </div>
     </div>
   )

@@ -20,6 +20,7 @@ import {
 import { useCourseInfo } from "../CourseInfoContext"
 import { useURLValue } from "../hooks"
 import { DibItCourse, useDibIt } from "../models"
+import { allCourses } from "../considering"
 import { formatSemester, getColor } from "../utilities"
 import { collectExams } from "../exams"
 
@@ -118,7 +119,7 @@ const Practice = () => {
 
   const [dibIt, setDibIt] = useDibIt()
 
-  const currentCourses = (dibIt.courses ?? {})[dibIt.semester ?? ""] ?? []
+  const currentCourses = allCourses(dibIt, dibIt.semester)
 
   let examDates = collectExams(
     currentCourses,
@@ -136,7 +137,7 @@ const Practice = () => {
     <Button variant="subtle" color="gray" onClick={() => { courseLoad.retry(); gradeLoad.retry() }}>ניסיון נוסף</Button>
   </Alert>
   if (loadingCourses || loadingGrades) return <div role="status" aria-label="טוען מבחנים לתרגול"><Loader size="sm" /></div>
-  if (!examDates.length) return <><ExamDataNotice courses={currentCourses} /><Text c="dimmed" p="md">אין מבחנים לתרגול בקורסים שנבחרו. בחרו קבוצות בקורסים עם מועדי מבחנים בסמסטר הנוכחי.</Text></>
+  if (!examDates.length) return <><ExamDataNotice courses={currentCourses} /><Text c="dimmed" p="md">אין מבחנים לתרגול בקורסים שהוספתם בסמסטר הנוכחי.</Text></>
 
   return (
     <>

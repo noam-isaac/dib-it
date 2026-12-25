@@ -7,6 +7,7 @@ import {
 } from "firebase/firestore"
 import { z } from "zod"
 import { auth, firestore } from "./firebase"
+import { googleCollection } from "./googleConfig"
 import {
   assertCloudDocumentSize,
   CloudScheduleError,
@@ -86,7 +87,8 @@ export const readGoogleCopy = (data: unknown): CloudCopy | null => {
     source: { kind: "google", raw: JSON.stringify(data) },
   }
 }
-export const googleReference = (uid: string) => doc(firestore!, "users", uid)
+export const googleReference = (uid: string) =>
+  doc(firestore!, googleCollection(location.hostname), uid)
 export const watchGoogleCopy = (
   uid: string,
   receive: (copy: CloudCopy | null) => void,

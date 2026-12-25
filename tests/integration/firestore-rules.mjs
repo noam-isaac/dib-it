@@ -121,6 +121,31 @@ test("multi-plan backup retains active selection and replacement removes deleted
   )
 })
 
+test("the preview copy is private and separate from the real backup", async () => {
+  const database = environment.authenticatedContext("tester").firestore()
+  const real = doc(database, "users", "tester")
+  const preview = doc(database, "previewUsers", "tester")
+  await assertSucceeds(
+    setDoc(real, envelope(workspace({ "2026a": [{ id: "real" }] }), 1)),
+  )
+  const before = (await getDoc(real)).data()
+  await assertSucceeds(setDoc(preview, envelope(workspace({}), 1)))
+  await assertSucceeds(setDoc(preview, envelope(workspace({}), 2)))
+  assert.deepEqual((await getDoc(real)).data(), before)
+  await assertFails(deleteDoc(preview))
+  const other = environment.authenticatedContext("bob").firestore()
+  await assertFails(getDoc(doc(other, "previewUsers", "tester")))
+  await assertFails(getDocs(collection(other, "previewUsers")))
+  await assertFails(
+    setDoc(doc(other, "previewUsers", "tester"), envelope(workspace({}), 3)),
+  )
+  await assertFails(
+    setDoc(doc(other, "elsewhere", "bob"), envelope(workspace({}), 1)),
+  )
+  const anonymous = environment.unauthenticatedContext().firestore()
+  await assertFails(getDoc(doc(anonymous, "previewUsers", "tester")))
+})
+
 test("signed-in users cannot access others, list users, or create subcollections", async () => {
   const database = environment.authenticatedContext("bob").firestore()
   const other = doc(database, "users", "alice")

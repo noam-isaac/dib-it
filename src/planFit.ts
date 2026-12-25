@@ -1,7 +1,7 @@
-import type { CatalogCourses, CatalogGroup } from "./catalog"
+import type { CatalogCourse, CatalogCourses, CatalogGroup } from "./catalog"
 import { collectExams, parseDateString, type CourseExam } from "./exams"
 import type { DibItCourse } from "./models"
-import { MILLISECONDS_IN_DAY, parseTime } from "./utilities"
+import { groupMinutes, MILLISECONDS_IN_DAY, parseTime, sumHours } from "./utilities"
 
 /** One weekly meeting. Minutes are counted from midnight. */
 export interface LessonSlot {
@@ -42,7 +42,7 @@ export interface PlanSemester {
   scheduledExams: CourseExam[]
 }
 
-/** A course the student is considering, or one that is already in the schedule. */
+/** Any course to compare with a schedule, including one that is already in it. */
 export interface PlanCandidate {
   id: string
   /** Groups that continue into the other semester of the same year. */
@@ -73,6 +73,8 @@ export type ExamImpact = 0 | 1 | 2 | 3
 export interface ExamPair {
   own: CourseExam
   exam: CourseExam
+  /** The semester whose schedule holds the other exam. */
+  semester: string
   name: string
   days: number
   impact: ExamImpact
@@ -103,8 +105,27 @@ const groupChoices = (groups: { type: string; option: GroupOption }[]): GroupCho
       .map(({ option }) => [JSON.stringify([option.complete, option.slots]), option])).values()],
   }))
 
-const groupType = (group: CatalogGroup) =>
+export const groupType = (group: CatalogGroup) =>
   (group.status === "ready" ? group.data : group.records[0])?.lessons?.[0]?.type ?? ""
+
+/**
+ * What a student will probably pick: one group of every lesson type, the shortest where their hours differ.
+ * As in surelyRequired, personal guidance does not count and a seminar replaces the lecture.
+ */
+const probableGroups = (info: CatalogCourse | undefined): string[] => {
+  const kind = (group: CatalogGroup) => groupType(group) === "סמינר" ? "שיעור" : groupType(group)
+  const groups = [...info?.groups.values() ?? []].filter(group => groupType(group) !== "הדרכה אישית")
+  // A group without published hours says nothing about the length of the others.
+  const length = (group: CatalogGroup) => groupMinutes(group) || Infinity
+  return [...new Set(groups.map(kind))].map(type => groups.filter(group => kind(group) === type)
+    .reduce((best, group) => length(group) < length(best) ? group : best).group)
+}
+
+/** The weekly hours of these courses. A course counts from the moment it is added, before any group is chosen. */
+export const weeklyHours = (semester: string, catalog: CatalogCourses, courses: DibItCourse[]) => sumHours(catalog, {
+  semester,
+  courses: { [semester]: courses.map(course => course.groups?.length ? course : { ...course, groups: probableGroups(catalog[course.id]) }) },
+})
 
 /** Whether one group can be picked from every choice without any overlap. The tightest choice goes first. */
 const canCombine = (choices: GroupChoice[]): boolean => {
@@ -280,6 +301,7 @@ export const compareExams = (candidate: PlanCandidate, current: PlanSemester, ot
     .filter(exam => exam.course.id !== candidate.id)
     .map((exam): ExamPair => ({
       own, exam,
+      semester: semester.semester,
       name: semester.catalog[exam.course.id]?.name ?? exam.course.id,
       days: daysBetween(own, exam),
       impact: examImpact(own, exam),

@@ -6,8 +6,9 @@ import ExamSearch from "./ExamSearch"
 import ExamDataNotice from "./ExamDataNotice"
 import { collectExams, type CourseExam } from "../exams"
 import { useCourseInfo } from "../CourseInfoContext"
+import { allCourses, isConsidered } from "../considering"
 import { useDibIt } from "../models"
-import { MILLISECONDS_IN_DAY, getColor } from "../utilities"
+import { MILLISECONDS_IN_DAY, getColor, getMarkColor } from "../utilities"
 
 const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
 const DAY_LETTERS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"]
@@ -30,11 +31,17 @@ const stringifyDate = (d: Date) => {
   return d.getDate() + "/" + (d.getMonth() + 1)
 }
 
+/** The frame of a day with several exams: loudest between two sure ones, quiet when none of them is sure. */
+const dayBorder = (exams: CourseExam[]) => {
+  const sure = exams.filter(exam => !isConsidered(exam.course)).length
+  return sure > 1 ? "3px solid red" : sure === 1 ? "1.5px solid var(--mantine-color-red-6)" : "1.5px solid var(--mantine-color-default-border)"
+}
+
 const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void }) => {
   const courseInfo = useCourseInfo()
   const [dibIt] = useDibIt()
 
-  const currentCourses = (dibIt.courses ?? {})[dibIt.semester ?? ""] ?? []
+  const currentCourses = allCourses(dibIt, dibIt.semester)
 
   const examDates = collectExams(
     currentCourses,
@@ -48,8 +55,11 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
   const lastExam =
     examDates[examDates.length - 1]?.date
 
+  // Gaps are between exams the student will surely sit.
+  const sureExams = collectExams(dibIt.courses?.[dibIt.semester ?? ""] ?? [], courseInfo)
+
   if (!firstExam) {
-    return <><ExamDataNotice courses={currentCourses} /><Text c="dimmed" my="md">אין מבחנים להצגה. בחרו קבוצות לימוד בקורסים שבמערכת.</Text></>
+    return <><ExamDataNotice courses={currentCourses} /><Text c="dimmed" my="md">אין מבחנים להצגה בקורסים שהוספתם.</Text></>
   }
 
   return (
@@ -76,12 +86,13 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
             <span style={{ color: getColor(course) }}>
               {courseInfo[course.id]?.name}
             </span>
+            {isConsidered(course) && <Text span c="dimmed" size="sm"> (אולי)</Text>}
             {type && ` · ${type}`}
           </p>
         ))}
-        <h3 style={{ marginTop: 10, marginBottom: 10 }}>הפרשי ימים</h3>
+        {sureExams.length > 0 && <h3 style={{ marginTop: 10, marginBottom: 10 }}>הפרשי ימים</h3>}
         <div dir="ltr" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {examDates.map(({ id, course, date }, index) => (
+          {sureExams.map(({ id, course, date }, index) => (
             <div key={id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
               {index > 0 && <span>→</span>}
               <Tooltip label={courseInfo[course.id]?.name}>
@@ -98,7 +109,7 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
                     ? stringifyDate(date)
                     : Math.round(
                         (date.getTime() -
-                          (examDates[index - 1]?.date.getTime() ??
+                          (sureExams[index - 1]?.date.getTime() ??
                             date.getTime())) /
                           MILLISECONDS_IN_DAY,
                       )}
@@ -130,13 +141,13 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
               return (
                 <Tooltip
                   label={
-                    "התנגשות בין " +
+                    (exams.every(exam => isConsidered(exam.course)) ? "מבחנים בקורסי ״אולי״: " : "התנגשות בין ") +
                     exams.map((e) => courseInfo[e.course.id]?.name).join(", ")
                   }
                 >
                   <div
                     style={{
-                      border: "3px solid red",
+                      border: dayBorder(exams),
                       width: 30,
                       height: 30,
                       textAlign: "center",
@@ -157,8 +168,8 @@ const PersonalExams = ({ onDateClick }: { onDateClick: (date: string) => void })
                 >
                   <div
                     style={{
-                      backgroundColor: getColor(first.course),
-                      color: "white",
+                      ...isConsidered(first.course) ? { backgroundColor: `color-mix(in srgb, ${getMarkColor(first.course)} 18%, transparent)` }
+                        : { backgroundColor: getColor(first.course), color: "white" },
                       width: 30,
                       height: 30,
                       textAlign: "center",

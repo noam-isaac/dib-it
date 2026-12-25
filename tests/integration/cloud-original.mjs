@@ -33,7 +33,13 @@ test(
     })
     const database = environment.authenticatedContext(uid).firestore()
     const reference = doc(database, "users", uid)
-    const names = ["localStorage", "window", "StorageEvent", "__dibitCloudTest"]
+    const names = [
+      "localStorage",
+      "window",
+      "StorageEvent",
+      "location",
+      "__dibitCloudTest",
+    ]
     const descriptors = names.map((name) =>
       Object.getOwnPropertyDescriptor(globalThis, name),
     )
@@ -45,6 +51,7 @@ test(
         this.key = init.key
       }
     }
+    const location = { hostname: "dib-it.noam-isaac.com" }
     const connection = { firestore: database, auth: { currentUser: { uid } } }
     Object.defineProperties(globalThis, {
       __dibitCloudTest: { configurable: true, value: connection },
@@ -65,6 +72,7 @@ test(
       },
       window: { configurable: true, value: { dispatchEvent: () => true } },
       StorageEvent: { configurable: true, value: StorageChange },
+      location: { configurable: true, value: location },
     })
     const server = await createServer({
       cacheDir: "node_modules/.vite-test-integration-cloud-original",
@@ -391,6 +399,14 @@ test(
       ]) {
         assert.throws(() => readGoogleCopy({ ...ordered, catalogSources }))
       }
+
+      // The preview site starts empty and its saves never reach the real copy.
+      location.hostname = "preview.dib-it.noam-isaac.com"
+      const previewed = await exchangeGoogleCopy(uid, () => local)
+      assert.equal(previewed.before, null)
+      const testCopy = await getDoc(doc(database, "previewUsers", uid))
+      assert.equal(testCopy.data().revision, 1)
+      assert.deepEqual((await getDoc(reference)).data(), ordered)
     } finally {
       await server.close()
       await environment.cleanup()

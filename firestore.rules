@@ -2,8 +2,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // A user may access one private backup, never another user's data.
-    match /users/{userId} {
-      function owner() { return request.auth != null && request.auth.uid == userId; }
+    // The preview site keeps a separate test backup in previewUsers.
+    match /{collection}/{userId} {
+      function owner() {
+        return collection in ['users', 'previewUsers'] && request.auth != null && request.auth.uid == userId;
+      }
       function coordinated() {
         return request.resource.data.keys().hasOnly(['protocol', 'revision', 'savedAt', 'workspace', 'migrationOriginal', 'catalogSources'])
           && (request.resource.data.protocol == 2 || request.resource.data.protocol == 3)

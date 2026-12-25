@@ -19,6 +19,7 @@ import { categoryColors } from "../categoryColors"
 import { hasSemesterStarted } from "../currentSemester"
 import { useLocalStorage, useURLValue } from "../hooks"
 import { refreshAnnualClassification, useDibIt } from "../models"
+import { addCourse, allCourses } from "../considering"
 import { alternativeSemester, compareExams, compareKeys, examSortKey, jointSchedule, lessonFit, planSemester } from "../planFit"
 import { saveStudyPlan } from "../plans"
 import { useCatalog } from "../useCatalog"
@@ -137,7 +138,7 @@ const StudyPlan = () => {
         marginLeft: 10,
       }}
     >
-      <ExamDataNotice courses={currentCourses} scope="catalog" />
+      <ExamDataNotice courses={allCourses(dibIt, semester)} scope="catalog" />
       {(planLoad.failed || courseLoad.failed || semesterLoad.failed) && <Alert color="red" role="alert" mb="xs">
         לא ניתן לטעון את נתוני תוכניות הלימוד. הבחירות שלכם נשמרו.
         <Button variant="subtle" color="gray" onClick={() => { planLoad.retry(); courseLoad.retry(); semesterLoad.retry() }}>ניסיון נוסף</Button>
@@ -298,6 +299,7 @@ const StudyPlan = () => {
                       courseName={courseName}
                       fit={fit}
                       exams={exams}
+                      considering={!!dibIt.considered?.[semester]?.some(course => course.id === courseId)}
                       noExams={info !== undefined && exams?.sittings === 0 && (!candidate.annual.length || (!!otherPlan
                         && candidate.annual.every(group => otherPlan.catalog[courseId]?.groups.has(group))
                         && courseExamSources({ id: courseId, groups: candidate.annual }, otherPlan.catalog[courseId])
@@ -305,12 +307,7 @@ const StudyPlan = () => {
                         && courseExamSources({ id: courseId }, info, "catalog").every(source => source.status === "ready")}
                       missingPrerequisites={checkPrerequisites(info?.prerequisites, pastCourses, pastAndPresentCourses,
                         id => `${allTimeCourseInfo[id]?.name} (${id})`)}
-                      onAdd={() => setDibIt(current => {
-                        const courses = current.courses?.[semester] ?? []
-                        return courses.some(course => course.id === courseId) ? current : {
-                          ...current, courses: { ...current.courses, [semester]: [...courses, { id: courseId }] },
-                        }
-                      })}
+                      onAdd={considering => setDibIt(current => addCourse(current, semester, courseId, considering))}
                     />
                   )
                 })}</ul>

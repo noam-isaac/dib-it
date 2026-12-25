@@ -1,5 +1,5 @@
 import { booleanSchema } from "../schemas"
-import { type Ref } from "react"
+import { type CSSProperties, type Ref } from "react"
 import { selectedGroups, selectedCatalogConflicts } from "../catalog"
 import { useColorScheme } from "@mantine/hooks"
 import {
@@ -8,32 +8,60 @@ import {
   ScheduleTheme,
   ScheduleView,
   createTheme,
+  themes as baseThemes,
 } from "react-schedule-view/dist/index"
 import { useCourseInfo } from "../CourseInfoContext"
 import { useLocalStorage } from "../hooks"
 import { useDibIt } from "../models"
-import { getColor, parseTime } from "../utilities"
+import { getColor, getMarkColor, parseTime } from "../utilities"
+import { allCourses, isConsidered } from "../considering"
 import { useCourseFocus } from "../CourseFocusContext"
 
+interface CourseEvent extends CalendarEvent {
+  id: string
+  day: string | undefined
+  considering: boolean
+  mark: string
+}
+
+/** A considered course is a paler version of the same tile; index.css does the parts inside it. */
+const tileStyle = (name: "google" | "apple") => ({
+  eventTiles: (event: CalendarEvent, theme: ScheduleTheme): CSSProperties => {
+    const { considering, mark } = event as CourseEvent
+    const base = baseThemes[name].style?.eventTiles
+    // The Apple theme draws its fill inside the tile, where only index.css reaches.
+    const pale = { "--considered": mark, color: "var(--mantine-color-text)", ...name === "google"
+      ? { background: `color-mix(in srgb, ${mark} 16%, var(--mantine-color-body))` } : { "--inner-fill": "pale", background: "none" } }
+    return {
+      ...typeof base === "function" ? base(event, theme) : base,
+      ...considering ? pale : {},
+    }
+  },
+})
+
 const googleWideScheduleTheme = createTheme("google", {
+  style: tileStyle("google"),
   hourHeight: "var(--schedule-hour-height, 85px)",
   minorGridlinesPerHour: 1,
   timeFormatter: (hour: number) => hour.toString() + ":00",
 })
 
 const googleCompactScheduleTheme = createTheme("google", {
+  style: tileStyle("google"),
   hourHeight: "var(--schedule-hour-height, 65px)",
   minorGridlinesPerHour: 1,
   timeFormatter: (hour: number) => hour.toString() + ":00",
 })
 
 const wideScheduleTheme = createTheme("apple", {
+  style: tileStyle("apple"),
   hourHeight: "var(--schedule-hour-height, 85px)",
   minorGridlinesPerHour: 1,
   timeFormatter: (hour: number) => hour.toString() + ":00",
 })
 
 const compactScheduleTheme = createTheme("apple", {
+  style: tileStyle("apple"),
   hourHeight: "var(--schedule-hour-height, 65px)",
   minorGridlinesPerHour: 1,
   timeFormatter: (hour: number) => hour.toString() + ":00",
@@ -58,7 +86,7 @@ const Schedule = ({ exportRef }: { exportRef: Ref<HTMLDivElement> }) => {
   const [dibIt] = useDibIt()
   const colorScheme = useColorScheme()
 
-  const currentCourses = (dibIt.courses ?? {})[dibIt.semester ?? ""] ?? []
+  const currentCourses = allCourses(dibIt, dibIt.semester)
 
   const events = currentCourses.flatMap(course => selectedGroups(course, courseInfo[course.id])
     .flatMap(group => group.status === "ready" ? (group.data.lessons ?? []).flatMap(lesson => {
@@ -73,13 +101,16 @@ const Schedule = ({ exportRef }: { exportRef: Ref<HTMLDivElement> }) => {
         title: `${courseInfo[course.id]?.name}${lesson.type ? ` (${lesson.type})` : ""}`,
         description: [lesson.building, lesson.room, group.data.lecturer].filter(Boolean).join(" · "),
         id: course.id,
+        considering: isConsidered(course),
         color: getColor(course),
+        mark: getMarkColor(course),
       }]
     }) : []))
-  const data: DaySchedule<CalendarEvent & { id: string }>[] = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"].map((name, day) => ({
+  const data: DaySchedule<CourseEvent>[] = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"].map((name, day) => ({
     name, events: events.filter(event => event.day === "אבגדהו"[day]),
   }))
-  const conflicts = selectedCatalogConflicts(currentCourses, courseInfo)
+  const conflicts = selectedCatalogConflicts(currentCourses.filter(course => !isConsidered(course)), courseInfo)
+  const consideredConflicts = selectedCatalogConflicts(currentCourses.filter(isConsidered), courseInfo)
 
   return (
     <div
@@ -103,7 +134,10 @@ const Schedule = ({ exportRef }: { exportRef: Ref<HTMLDivElement> }) => {
           המערכת וסך השעות חלקיים: נתוני קבוצות {conflicts.join(", ")} סותרים במקור.
           הבחירות נשמרו, אך לא ניתן להציג את השיעורים או לייצא עד לתיקון הנתונים או ביטול הבחירה בקבוצות אלה.
         </p>}
-        <ScheduleView<CalendarEvent & { id: string }>
+        {consideredConflicts.length > 0 && <p style={{ padding: 8, fontSize: 13 }}>
+          לא ניתן להציג את כל השיעורים של קורסים שסומנו ״אולי״, כי הנתונים סותרים במקור: {consideredConflicts.join(", ")}.
+        </p>}
+        <ScheduleView
           darkMode={colorScheme === "dark"}
           theme={
             compactView
@@ -113,7 +147,7 @@ const Schedule = ({ exportRef }: { exportRef: Ref<HTMLDivElement> }) => {
           daySchedules={data}
           viewStartTime={8}
           viewEndTime={20}
-          handleEventClick={event => revealCourse(event.id, true)}
+          handleEventClick={event => revealCourse((event as CourseEvent).id, true)}
         />
       </div>
     </div>

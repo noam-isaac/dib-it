@@ -3,7 +3,7 @@ import { Badge, Button, Tooltip } from "@mantine/core"
 import type { CatalogCourse } from "../catalog"
 import type { CourseExam } from "../exams"
 import { examPairsForDisplay, examSeverity, type Blocker, type compareExams, type ExamImpact, type ExamPair, type LessonFit } from "../planFit"
-import { SEMESTERS_TO_HEBREW } from "../utilities"
+import { semesterName } from "../utilities"
 
 export interface PlanCourseRowProps {
   id: string
@@ -22,7 +22,8 @@ export interface PlanCourseRowProps {
   /** The source confirms that no exam dates were published. */
   noExams: boolean
   missingPrerequisites: string | undefined
-  onAdd: () => void
+  considering: boolean
+  onAdd: (considering: boolean) => void
 }
 
 const formatTime = (minutes: number) =>
@@ -53,8 +54,6 @@ const examDetails = (pair: ExamPair) => {
     : sameDate(pair) ? `${formatDate(own.date)}: ${formatSitting(own)} של קורס זה, ${formatSitting(exam)} של ${name}`
     : `${formatSitting(own)} של קורס זה (${formatDate(own.date)}), ${formatSitting(exam)} של ${name} (${formatDate(exam.date)})`
 }
-
-const semesterName = (semester: string) => `סמסטר ${SEMESTERS_TO_HEBREW[semester[4] ?? ""] ?? ""}`
 
 const unique = (values: string[]) => [...new Set(values)]
 
@@ -104,7 +103,7 @@ const Insight = ({ severity, icon, details, children }: { severity: 0 | 1 | 2; i
 
 const PlanCourseRow = ({
   id, name, semester, info, status, included, hasSchedule, annualGroups,
-  courseName, fit, exams, noExams, missingPrerequisites, onAdd,
+  courseName, fit, exams, noExams, missingPrerequisites, considering, onAdd,
 }: PlanCourseRowProps) => {
   const formatBlocker = (blocker: Blocker) => {
     const notes = [
@@ -131,17 +130,25 @@ const PlanCourseRow = ({
   return (
     <li className="plan-row" data-course={id}>
       {facts.length ? <Details lines={facts}><span className="plan-more">{title}</span></Details> : <span>{title}</span>}{" "}
-      {!included && info && (
-        <Button variant="default" size="xs" leftSection={<i className="fa-solid fa-plus" aria-hidden="true" />} onClick={onAdd}>
-          הוספה
-        </Button>
+      {!included && !considering && info && (
+        <Button.Group style={{ display: "inline-flex" }}>
+          <Button variant="default" size="xs" leftSection={<i className="fa-solid fa-plus" aria-hidden="true" />} onClick={() => onAdd(false)}>
+            הוספה
+          </Button>
+          <Button variant="default" size="xs" onClick={() => onAdd(true)}>אולי?</Button>
+        </Button.Group>
       )}{" "}
       {!info && (
         <Badge className="plan-badge" variant="default" leftSection={<i className="fa-solid fa-calendar" aria-hidden="true" />}>
           לא עובר בסמסטר הנבחר
         </Badge>
       )}{" "}
-      {(included || status.taken) && (
+      {considering && (
+        <Badge className="plan-badge" variant="default" style={{ borderStyle: "dashed" }}>
+          אולי
+        </Badge>
+      )}{" "}
+      {!considering && (included || status.taken) && (
         <Badge className="plan-badge" variant="filled" color="#257d37" leftSection={<i className="fa-solid fa-check" aria-hidden="true" />}>
           {included ? "נמצא במערכת" : status.taken}
         </Badge>

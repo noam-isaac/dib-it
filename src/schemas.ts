@@ -124,6 +124,7 @@ export const dibItCourseSchema = z.looseObject({
   groups: z.array(z.string()).optional(),
   color: z.string().optional(),
   studyPlanCategory: z.string().optional(),
+  considering: z.boolean().optional(),
 })
 export const dibItSchema = z
   .object({
@@ -147,6 +148,7 @@ const annualChangeSchema = z.looseObject({
   groups: z.array(z.string()).nullable(),
   changedGroups: z.array(z.string()).optional(),
   awaitingClassification: z.literal(true).optional(),
+  marked: z.literal(true).optional(),
 })
 export const navigationSchema = dibItSchema.pick({ tab: true, semester: true })
 export const sharedSettingsSchema = dibItSchema.pick({
@@ -185,7 +187,8 @@ export const facultyPointsSchema = z.array(
 )
 export const stringArraySchema = z.array(z.string())
 export const booleanSchema = z.boolean()
-export type DibIt = Pick<z.infer<typeof dibItSchema>, keyof typeof dibItSchema.shape>
+/** One plan as the app uses it. `considered` exists only here; saved data marks the courses instead (see considering.ts). */
+export type DibIt = Pick<z.infer<typeof dibItSchema>, keyof typeof dibItSchema.shape> & { considered?: Record<string, DibItCourse[]> }
 export type DibItCourse = z.infer<typeof dibItCourseSchema>
 export type Grades = z.infer<typeof gradesSchema>
 export type FacultyPoints = z.infer<typeof facultyPointsSchema>
