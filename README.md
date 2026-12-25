@@ -167,7 +167,7 @@ Calendar export works without sign-in. It downloads an ICS file for manual impor
 
 For Google sign-in and schedule backup, copy `.env.example` to `.env.local` and supply the four Firebase web app values. Complete configuration enables Google sign-in and backup controls; automatic sync is a separate user choice. `VITE_ENABLE_GOOGLE_SYNC=false` explicitly disables it. The original ignored `src/firebase.json` format is also supported, with environment values taking precedence. Without complete configuration, the site continues in local mode. Enable the Google provider in Firebase Authentication and authorize the deployment domain (and localhost for development). See [Firebase's Google sign-in setup](https://firebase.google.com/docs/auth/web/google-signin).
 
-The Firebase project must allow authenticated users to read and write only their own `users/{uid}` document. Backups replace that document so deleted courses do not reappear; restore checks the payload and keeps the current semester and tab. Using a different Firebase project does not migrate backups from the old site's project; use file backup/restore to transfer them.
+The Firebase project must allow authenticated users to read and write only their own `users/{uid}` document (and `previewUsers/{uid}`, the preview site's test copy). Backups replace that document so deleted courses do not reappear; restore checks the payload and keeps the current semester and tab. Using a different Firebase project does not migrate backups from the old site's project; use file backup/restore to transfer them.
 
 `firestore.rules` permits access only to the signed-in user's own backup. Collection listing, other users' backups, and subcollections are denied. Run `bun run test:firebase` with Java 21 or newer to verify this against a local emulator. The suite uses the `demo-dibit` project and refuses to run without the expected localhost emulator address.
 
@@ -197,7 +197,7 @@ bunx vercel api /v9/projects/dib-it/domains/preview.dib-it.noam-isaac.com -X PAT
 bunx vercel alias set <ready-preview-url> preview.dib-it.noam-isaac.com
 ```
 
-Keep Vercel preview protection enabled. Share a temporary Vercel access link when needed. Google sign-in and sync are off in every preview (`VITE_ENABLE_GOOGLE_SYNC=false` in Vercel's Preview environment), so a preview cannot change real schedules. To try a real schedule there, download a backup file from the production site and restore it in the preview. Use synthetic accounts with the emulator for automated tests.
+Keep Vercel preview protection enabled. Share a temporary Vercel access link when needed. The preview address saves its Google copy in `previewUsers/{uid}` instead of `users/{uid}` (`googleCollection` in `src/googleConfig.ts`), so it cannot change real schedules; Firebase does not authorize sign-in from generated deployment hostnames. To try a real schedule there, download a backup file from the production site and restore it in the preview. Use synthetic accounts with the emulator for automated tests.
 
 See the Google compatibility section above for optional Firebase configuration.
 
