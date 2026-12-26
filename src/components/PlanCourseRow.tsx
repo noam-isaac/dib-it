@@ -202,7 +202,7 @@ const PlanCourseRow = ({
           {partlyAnnual ? "שנתי בחלק מהקבוצות" : "שנתי"}
         </Insight>
       )}{" "}
-      {status.offered && <span className="plan-note">{status.offered}</span>}{" "}
+      {status.offered && <Badge className="plan-badge" variant="default">{status.offered}</Badge>}{" "}
     </li>
   )
 }

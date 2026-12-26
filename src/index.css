@@ -376,7 +376,6 @@ body,
 .plan-lines > div + div { border-top: 1px solid #8888; margin-top: 5px; padding-top: 5px; }
 .plan-details [aria-expanded="true"] .fa-chevron-down { transform: rotate(180deg); }
 .plan-badge .fa-chevron-down { font-size: 8px; }
-.plan-note { display: inline-block; font-size: 13px; }
 
 /* Marks text that says more on hover, focus or touch. */
 .plan-more {
