@@ -489,19 +489,23 @@ try {
     "Continued on another device",
   )
   assert.equal(await dialog.count(), 0)
-  // Harmless navigation is not a sync change.
+  // Stay on each tab past the debounce so switching back cannot hide an upload.
   await passDebounce()
-  const beforeNavigation = await page.evaluate(() => window.syncTest.writes)
-  await page.evaluate(async () => {
-    const { updateDibIt } = await import("/src/models.ts")
-    updateDibIt((current) => ({ ...current, tab: "practice" }))
-    updateDibIt((current) => ({ ...current, tab: "schedule" }))
-  })
-  await passDebounce()
-  assert.equal(
-    await page.evaluate(() => window.syncTest.writes),
-    beforeNavigation,
-  )
+  const syncActivity = () =>
+    page.evaluate(() => ({
+      transactions: window.syncTest.transactions,
+      writes: window.syncTest.writes,
+    }))
+  const beforeNavigation = await syncActivity()
+  for (const [name, tab] of [
+    ["תרגול מבחנים", "practice"],
+    ["מערכת", "schedule"],
+  ]) {
+    await page.getByRole("button", { name, exact: true }).click()
+    await passDebounce()
+    assert.equal((await readCopies()).local.tab, tab)
+    assert.deepEqual(await syncActivity(), beforeNavigation, "navigation stays local")
+  }
   console.log(
     "PASS: one setting, quiet ordinary saves, automatic device handoff, navigation without interruption",
   )
