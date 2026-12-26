@@ -12,3 +12,5 @@ scripts/*.json
 .playwright-mcp/
 *-debug.log
 /performance/
+/evals/runs/
+/evals/local/
