@@ -132,10 +132,16 @@ const PlanCourseRow = ({
       {facts.length ? <Details lines={facts}><span className="plan-more">{title}</span></Details> : <span>{title}</span>}{" "}
       {!included && !considering && info && (
         <Button.Group style={{ display: "inline-flex" }}>
-          <Button variant="default" size="xs" leftSection={<i className="fa-solid fa-plus" aria-hidden="true" />} onClick={() => onAdd(false)}>
-            הוספה
-          </Button>
-          <Button variant="default" size="xs" onClick={() => onAdd(true)}>אולי?</Button>
+          <Tooltip label="הוספה">
+            <Button variant="default" size="xs" px={10} aria-label="הוספה" onClick={() => onAdd(false)}>
+              <i className="fa-solid fa-plus" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+          <Tooltip label="הוספה כ״אולי״">
+            <Button variant="default" size="xs" px={10} aria-label="אולי?" onClick={() => onAdd(true)}>
+              <i className="fa-solid fa-question" aria-hidden="true" />
+            </Button>
+          </Tooltip>
         </Button.Group>
       )}{" "}
       {!info && (
@@ -144,7 +150,7 @@ const PlanCourseRow = ({
         </Badge>
       )}{" "}
       {considering && (
-        <Badge className="plan-badge" variant="default" style={{ borderStyle: "dashed" }}>
+        <Badge className="plan-badge" variant="filled" color="#257d37" leftSection={<i className="fa-solid fa-question" aria-hidden="true" />}>
           אולי
         </Badge>
       )}{" "}
@@ -190,13 +196,13 @@ const PlanCourseRow = ({
         </Insight>
       )}{" "}
       {annualGroups.length > 0 && (
-        <Details lines={[partlyAnnual
+        <Insight severity={0} icon="calendar" details={[partlyAnnual
           ? `קבוצות שנתיות: ${annualGroups.join(", ")}. שאר הקבוצות סמסטריאליות.`
           : "הקורס נמשך לאורך שני הסמסטרים. ההתאמה למערכת נבדקת בשניהם."]}>
-          <span className="plan-note plan-more">{partlyAnnual ? "שנתי בחלק מהקבוצות" : "שנתי"}</span>
-        </Details>
+          {partlyAnnual ? "שנתי בחלק מהקבוצות" : "שנתי"}
+        </Insight>
       )}{" "}
-      {status.offered && <span className="plan-note">{status.offered}</span>}{" "}
+      {status.offered && <Badge className="plan-badge" variant="default">{status.offered}</Badge>}{" "}
     </li>
   )
 }
