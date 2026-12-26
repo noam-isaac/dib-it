@@ -2,15 +2,14 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
 const catalogs = JSON.parse(await readFile(new URL("../fixtures/annual-catalogs-2026.json", import.meta.url)))
 const frenchCatalogs = JSON.parse(await readFile(new URL("../fixtures/french-catalogs-2027.json", import.meta.url)))
-const server = process.env.DIBIT_TEST_URL ? undefined : await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '\"false\"' }, cacheDir: "node_modules/.vite-test-annual-courses", server: { host: "127.0.0.1", port: 0 } })
+const server = process.env.DIBIT_TEST_URL ? undefined : await testServer()
 let browser
 try {
-  await server?.listen()
   browser = await chromium.launch()
   // Real duplicated annual group rows must agree across controls, totals and export.
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
@@ -19,7 +18,7 @@ try {
     const errors = []
     page.on("pageerror", error => errors.push(error.message))
     page.on("console", message => { if (message.text().includes("same key")) errors.push(message.text()) })
-    const url = process.env.DIBIT_TEST_URL ?? `http://127.0.0.1:${server.httpServer.address().port}`
+    const url = process.env.DIBIT_TEST_URL ?? server.url
     await page.route("**/*", route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort())
     await page.route("**/data/**", route => {
       const filename = new URL(route.request().url()).pathname.split("/").pop()
@@ -77,7 +76,7 @@ try {
     page.on("pageerror", error => errors.push(error.message))
     let release
     const delayed = new Promise(resolve => { release = resolve })
-    await page.route("**/*", route => new URL(route.request().url()).origin === new URL(process.env.DIBIT_TEST_URL ?? `http://127.0.0.1:${server.httpServer.address().port}`).origin ? route.continue() : route.abort())
+    await page.route("**/*", route => new URL(route.request().url()).origin === new URL(process.env.DIBIT_TEST_URL ?? server.url).origin ? route.continue() : route.abort())
     await page.route("**/data/**", async route => {
       const filename = new URL(route.request().url()).pathname.split("/").pop()
       if (filename === `courses-${other}.json`) await delayed
@@ -91,7 +90,7 @@ try {
       localStorage.setItem("Dib It", JSON.stringify({ semester, tab: "schedule", courses: {} }))
     }, semester)
     await prepareAnnualFeed(page)
-    await page.goto(process.env.DIBIT_TEST_URL ?? `http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(process.env.DIBIT_TEST_URL ?? server.url)
     await page.getByPlaceholder("חיפוש קורסים להוספה").fill("פרויקט שטח שנתי")
     await page.getByRole("option", { name: "פרויקט שטח שנתי (10313103)", exact: true }).click()
     await page.locator("#course-10313103").getByRole("checkbox").check()

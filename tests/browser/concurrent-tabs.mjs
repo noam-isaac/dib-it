@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import { evaluateSaved, savesFinished } from "./saved-workspace.mjs"
 
@@ -46,7 +46,7 @@ export const runTransaction = async (_store, callback) => {
 }
 window.__cloudCopy = { read: () => structuredClone(cloud), write: value => { cloud = value; listeners.forEach(listener => listener(snapshot())) } }
 `
-const server = await createServer({
+const server = await testServer({
   plugins: [{
     name: "synthetic-cloud", enforce: "pre",
     resolveId: id => id === "/test-cloud" ? "\0test-cloud" : undefined,
@@ -55,8 +55,6 @@ const server = await createServer({
       : /\/src\/(googleWorkspace\.ts|components\/(GoogleScheduleSync|GoogleSyncToggle|Header)\.tsx)$/.test(id)
         ? code.replace(/"(firebase\/firestore|firebase\/auth|react-firebase-hooks\/auth)"/g, '"/test-cloud"') : undefined,
   }],
-  cacheDir: `node_modules/.vite-test-concurrent-tabs-${engine}`,
-  server: { host: "127.0.0.1", port: 0 },
 })
 
 const read = page => evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")))
@@ -105,7 +103,7 @@ const openContext = async (options = {}) => {
         return window.__crashed ? "{broken" : value
       }
     }, { stored, preferences, locks, cloud, crashed })
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     if (!crashed) {
       await page.locator("#schedule-container").waitFor()
       if (idle) await savesFinished(page)
@@ -588,7 +586,6 @@ const attempt = (run, retries = 5) => run().catch(error => {
 })
 const failures = []
 try {
-  await server.listen()
   browser = await ({ chromium, firefox, webkit })[engine].launch()
   const remaining = Object.entries(scenarios).filter(([name]) => !process.env.DIBIT_SCENARIO || name === process.env.DIBIT_SCENARIO).values()
   const worker = async () => {

@@ -1,15 +1,11 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
-const server = await createServer({ cacheDir: "node_modules/.vite-test-annual-feed",
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 let browser
 try {
-  await server.listen()
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   page.setDefaultTimeout(10000)
@@ -33,7 +29,7 @@ try {
       "2026a": [{ id: "12345678", groups: ["01"] }], "2026b": [{ id: "12345678", groups: ["01"] }],
     } }))
   })
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+  await page.goto(server.url)
   const card = page.locator("#course-12345678")
   await card.waitFor()
   await card.getByRole("button", { name: /הסרת/ }).click()

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved, savesFinished } from "./saved-workspace.mjs"
 
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
@@ -28,11 +28,9 @@ const annual = { version: 1, years: { "2027": {
   source: "https://www.ims.tau.ac.il/Tal/KR/Search_P.aspx", filter: "ckSem=0", verifiedAt: "2026-12-01",
   groups: { [YEARLY]: ["01"] }, exams: { [YEARLY]: { verifiedAt: "2026-12-01T00:00:00Z", groups: { "01": [] } } },
 } } }
-const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: `node_modules/.vite-test-considered-courses-${engine}`, server: { host: "127.0.0.1", port: 0 } })
+const server = await testServer()
 let browser
 try {
-  await server.listen()
   browser = await ({ chromium, firefox, webkit })[engine].launch()
   const open = async (courses, { width = 1280, tab = "schedule", theme = "apple", colorScheme = "light", next = [], semester = "2027a" } = {}) => {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme })
@@ -60,7 +58,7 @@ try {
       localStorage.setItem("Dib It Fork Intro Seen", "true")
       if (!localStorage.getItem("Dib It")) localStorage.setItem("Dib It", workspace)
     }, JSON.stringify(stored))
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     await page.locator("#course-list[aria-busy=false]").waitFor()
     const [first] = stored.courses[stored.semester]
     if (first) await page.locator(`#course-${first.id}`).waitFor()
@@ -404,7 +402,7 @@ try {
     })
     await page.addInitScript(() => localStorage.setItem("Dib It", JSON.stringify({ semester: "2027a", tab: "schedule", courses: {} })))
     const settled = page.waitForResponse(/annual-groups/)
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     await settled
     await page.waitForTimeout(300)
     assert.deepEqual(requests, ["courses-2027a.json"], "the shown semester is downloaded alone")

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 
-const server = await createServer({
+const server = await testServer({
   plugins: [{
     name: "capture-plan-bound-updater",
     enforce: "pre",
@@ -18,8 +18,6 @@ const server = await createServer({
     },
   }],
   define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-test-atomic-updates",
-  server: { host: "127.0.0.1", port: 0 },
 })
 const ids = ["11111111", "22222222", "33333333"]
 const catalog = Object.fromEntries(ids.map((id, index) => [id, {
@@ -28,7 +26,6 @@ const catalog = Object.fromEntries(ids.map((id, index) => [id, {
 }]))
 let browser
 try {
-  await server.listen()
   browser = await ({ chromium, firefox, webkit })[process.env.DIBIT_BROWSER ?? "chromium"].launch()
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   const errors = []
@@ -48,7 +45,7 @@ try {
       "2026a": ids.slice(0, 2).map(id => ({ id, groups: ["01"] })),
     } }))
   }, ids)
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+  await page.goto(server.url)
   await page.locator(`#course-${ids[0]} input[type=checkbox]`).first().waitFor()
   await page.evaluate(async () => {
     const { getWorkspace, setWorkspace } = await import("/src/models.ts")

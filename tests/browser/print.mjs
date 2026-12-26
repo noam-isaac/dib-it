@@ -6,16 +6,12 @@ import { chromium, firefox, webkit } from "playwright"
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
 const browserType = { chromium, firefox, webkit }[engine]
 assert.ok(browserType, "Unsupported browser engine")
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
 const output = "/tmp/dibit-pdf-review"
 await mkdir(output, { recursive: true })
-const server = await createServer({
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-print-test",
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 const catalog = Object.fromEntries([
   ["11111111", "חשבון דיפרנציאלי ואינטגרלי", "08:00-10:00", "א"],
   ["22222222", "מבוא למדעי המחשב", "18:00-20:00", "ה"],
@@ -31,7 +27,6 @@ const catalog = Object.fromEntries([
 }]))
 let browser
 try {
-  await server.listen()
   browser = await browserType.launch()
   for (const [width, colorScheme, theme] of [[1280, "light", "apple"], [390, "dark", "apple"], [390, "light", "google"], [1280, "dark", "google"]]) {
     const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme })
@@ -54,7 +49,7 @@ try {
       addEventListener("beforeprint", () => window.printEvents++)
     }, { theme, compact: width === 390, ids: Object.keys(catalog) })
     await prepareAnnualFeed(page)
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     await page.locator("#schedule-container").getByText(`${catalog["22222222"].name} (שיעור)`, { exact: true }).waitFor()
     const assertTimeOnRight = async () => {
       const schedule = page.locator("#schedule-container")

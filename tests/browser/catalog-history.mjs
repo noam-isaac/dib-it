@@ -2,7 +2,7 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
 const history = JSON.parse(await readFile(new URL("../fixtures/catalog-history.json", import.meta.url)))
@@ -12,17 +12,14 @@ const dates = Object.fromEntries(semesters.map(semester => [semester, {
   startDate: `${semester.slice(0, 4)}-01-04`, endDate: `${semester.slice(0, 4)}-01-10`,
 }]))
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
-const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: `node_modules/.vite-test-catalog-history-${engine}`, server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 let browser
 const slot = (bytes, key) => {
   const field = manifest.slots.find(slot => slot.key === key)
   return String.fromCharCode(...Array.from({ length: field.length }, (_, i) => bytes[field.offsets[i * 2]] | bytes[field.offsets[i * 2 + 1]] << 8)).replace(/[\u200b\u202a\u202c]/g, "")
 }
 try {
-  await server.listen()
-  const url = `http://127.0.0.1:${server.httpServer.address().port}`
+  const url = server.url
   browser = await ({ chromium, firefox, webkit })[engine].launch()
   for (const semester of semesters) {
     const page = await browser.newPage({ viewport: semester.endsWith("a") ? { width: 1280, height: 900 } : { width: 390, height: 844 } })

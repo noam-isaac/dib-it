@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 
 const lesson = (group, type, day, time) => ({ group, lecturer: "", lessons: [{ day, time, type, building: "", room: "" }] })
 const final = (moed, date) => ({ moed, date, hour: "09:00", type: "בחינה סופית" })
@@ -25,11 +25,9 @@ const annual = { version: 1, years: { "2027": {
   groups: { "10000004": ["01"], "10000010": ["01"], "10000011": ["01"] }, exams: Object.fromEntries(["10000004", "10000010", "10000011"].map(id =>
     [id, { verifiedAt: "2026-12-01T00:00:00Z", groups: { "01": [] } }])),
 } } }
-const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-test-plan-insights", server: { host: "127.0.0.1", port: 0 } })
+const server = await testServer()
 let browser
 try {
-  await server.listen()
   browser = await chromium.launch()
   const open = async (width, courses) => {
     const page = await browser.newPage({ viewport: { width, height: 844 } })
@@ -66,7 +64,7 @@ try {
       await tooltip.waitFor({ state: "detached" })
       return text
     }
-    const load = () => page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    const load = () => page.goto(server.url)
     return { page, errors, failing, row, details, load }
   }
   const taken = { id: "10000001", groups: ["01"] }, springTaken = { id: "10000005", groups: ["01"] }

@@ -1,13 +1,10 @@
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
-const server = await createServer({ cacheDir: "node_modules/.vite-test-dx-regressions",
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 const info = { currentSemester: "2026a", semesters: Object.fromEntries(
   ["2024a", "2025a", "2026a", "2026b"].map(semester => [semester, {}]),
 ) }
@@ -15,7 +12,6 @@ const catalog = { "12345678": { name: "ללא מידע על מבחן", groups: [
 const plans = faculty => ({ [faculty]: { "תוכנית בדיקה": { "קורסי חובה": { courses: { "12345678": { id: "12345678", weight: "1" }, "87654321": { id: "87654321", weight: "1" } }, count: 1 } } } })
 let browser
 try {
-  await server.listen()
   browser = await chromium.launch()
   for (const failedResource of ["info.json", "courses-2026a.json"]) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
@@ -47,7 +43,7 @@ try {
       }))
     })
     await prepareAnnualFeed(page)
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     await page.getByRole("alert").filter({ hasText: "לא ניתן לטעון" }).waitFor()
     // Backup remains reachable even if the current catalog failed.
     await page.getByRole("button", { name: "פעולות", exact: true }).click()
@@ -201,7 +197,7 @@ try {
         get() { throw new DOMException("Enumeration denied", "SecurityError") },
       })
     }, denied)
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     await page.getByRole("heading", { name: "לא ניתן להציג את המערכת", exact: true }).waitFor()
     assert.equal(await page.getByRole("button", { name: "טעינה מחדש", exact: true }).isEnabled(), true)
     if (denied === "enumeration") {
@@ -244,7 +240,7 @@ try {
       return route.fulfill({ json: url.pathname.endsWith("info.json") ? info : url.pathname.includes("courses-") ? catalog : {} })
     })
     await prepareAnnualFeed(page)
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     await page.getByRole("heading", { name: "לא ניתן להציג את המערכת", exact: true }).waitFor()
     await page.evaluate(failedKey => {
       const remove = Storage.prototype.removeItem
@@ -314,7 +310,7 @@ try {
         .forEach(([key, value]) => localStorage.setItem(key, value))
     }, { legacy, unrelated, modern })
     await prepareAnnualFeed(page)
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     if (malformed) {
       const failure = page.getByRole("heading", { name: "לא ניתן להציג את המערכת", exact: true })
       await failure.waitFor()

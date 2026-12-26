@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved, savesFinished } from "./saved-workspace.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 
@@ -17,7 +17,7 @@ const initial = {
     { id: "second", name: "Second plan", courses: { "2026a": [{ id: ids[2], groups: ["02"] }] } },
   ],
 }
-const server = await createServer({
+const server = await testServer({
   // Negative control: prove the first race fails if callbacks evaluate a rendered snapshot.
   plugins: process.env.DIBIT_STALE_SNAPSHOT === "1" ? [{
     name: "stale-snapshot-negative-control", enforce: "pre",
@@ -29,8 +29,6 @@ const server = await createServer({
     },
   }] : [],
   define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: `node_modules/.vite-test-atomic-stress-${engine}`,
-  server: { host: "127.0.0.1", port: 0 },
 })
 const read = page => evaluateSaved(page, () => JSON.parse(localStorage.getItem("Dib It")))
 const selected = workspace => workspace.plans.find(plan => plan.id === workspace.activePlanId).courses["2026a"]
@@ -50,7 +48,6 @@ const switchPlan = async (page, name) => {
 }
 let browser
 try {
-  await server.listen()
   browser = await ({ chromium, firefox, webkit })[engine].launch()
   for (const width of [1280, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 900 } })
@@ -81,7 +78,7 @@ try {
         }, true)
       }, initial)
     }
-    const url = `http://127.0.0.1:${server.httpServer.address().port}`
+    const url = server.url
     await page.goto(url)
     await other.goto(url)
     const ready = async target => {
