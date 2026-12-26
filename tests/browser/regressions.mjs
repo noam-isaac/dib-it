@@ -1,7 +1,7 @@
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
 // Synthetic state and intercepted catalogs: no account or live backup is used.
@@ -22,14 +22,10 @@ const initial = {
     { id: "second", name: "חלופה", courses: {} },
   ],
 }
-const server = process.env.DIBIT_TEST_URL ? undefined : await createServer({ cacheDir: "node_modules/.vite-test-regressions",
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = process.env.DIBIT_TEST_URL ? undefined : await testServer()
 let browser
 try {
-  await server?.listen()
-  const url = process.env.DIBIT_TEST_URL ?? `http://127.0.0.1:${server.httpServer.address().port}`
+  const url = process.env.DIBIT_TEST_URL ?? server.url
   browser = await chromium.launch()
   for (const [timezoneId, viewport] of [
     ["America/Los_Angeles", { width: 1280, height: 800 }],
@@ -51,7 +47,7 @@ try {
     }
     const errors = []
     page.on("pageerror", error => errors.push(error.message))
-    await page.route("**/*", route => new URL(route.request().url()).origin === new URL(process.env.DIBIT_TEST_URL ?? `http://127.0.0.1:${server.httpServer.address().port}`).origin ? route.continue() : route.abort())
+    await page.route("**/*", route => new URL(route.request().url()).origin === new URL(process.env.DIBIT_TEST_URL ?? server.url).origin ? route.continue() : route.abort())
     await page.route("**/data/**", route => {
       const filename = new URL(route.request().url()).pathname.split("/").pop()
       const json = filename === "info.json" ? {

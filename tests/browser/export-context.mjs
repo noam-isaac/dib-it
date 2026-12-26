@@ -1,19 +1,14 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
-const server = await createServer({
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-export-context-test",
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 let browser
 let releaseCatalog
 const pendingCatalog = new Promise(resolve => { releaseCatalog = resolve })
 try {
-  await server.listen()
   browser = await { chromium, firefox, webkit }[engine].launch()
   const page = await browser.newPage()
   const errors = []
@@ -37,7 +32,7 @@ try {
       ["first", "second"].map((id, index) => ({ id, name: id, courses: Object.fromEntries(["2026a", "2026b"].map(semester =>
         [semester, [{ id: index ? "22222222" : "11111111", groups: ["01"] }]])) })) }))
   })
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+  await page.goto(server.url)
   const content = page.locator("#export-content")
   const dialog = page.getByRole("dialog")
   const open = async () => {

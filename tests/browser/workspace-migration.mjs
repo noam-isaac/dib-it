@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 
@@ -14,11 +14,7 @@ const initial = {
     note: { preserve: "plan metadata" }, courses: { "2026a": [course], "2026b": [course] } }],
 }
 const catalog = { "12345678": { name: "קורס בדיקת המרה", groups: ["01", "02"].map(group => ({ group, lessons: [] })) } }
-const server = await createServer({
-  cacheDir: "node_modules/.vite-workspace-migration",
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 let browser
 const raw = page => evaluateSaved(page, () => localStorage.getItem("Dib It"))
 const stored = async page => JSON.parse(await raw(page))
@@ -48,7 +44,7 @@ const open = async (seed, width = 390) => {
     sessionStorage.setItem("migration-seeded", "true")
     Object.entries({ "Dib It Fork Intro Seen": "true", ...seed }).forEach(([key, value]) => localStorage.setItem(key, value))
   }, seed)
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+  await page.goto(server.url)
   return { context, page, errors }
 }
 const importFile = async (page, value) => {
@@ -58,7 +54,6 @@ const importFile = async (page, value) => {
   await (await chooser).setFiles({ name: "original.json", mimeType: "application/json", buffer: Buffer.from(value) })
 }
 try {
-  await server.listen()
   browser = await ({ chromium, firefox, webkit })[engine].launch()
   for (const width of [1280, 390]) {
     const original = JSON.stringify(initial, null, 2)

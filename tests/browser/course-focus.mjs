@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
@@ -9,16 +9,11 @@ const catalog = { [id]: {
   name: "Focus course", groups: [{ group: "01", lessons: [{ day: "א", time: "10:00-12:00" }] }],
   exams: [{ date: "15/02/2026", moed: "א" }],
 } }
-const server = await createServer({
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-course-focus",
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 let browser
 try {
-  await server.listen()
   browser = await { chromium, firefox, webkit }[engine].launch()
-  const origin = `http://127.0.0.1:${server.httpServer.address().port}`
+  const origin = server.url
   const errors = []
   const open = async (keyboard = false) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } })

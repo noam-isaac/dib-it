@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 
 const catalogs = JSON.parse(await readFile(new URL("../fixtures/french-catalogs-2027.json", import.meta.url)))
 const annual = {
@@ -12,11 +12,9 @@ const annual = {
     { date: "22/07/2027", moed: "ב", hour: "09:00", type: "בחינה סופית" },
   ]])) } },
 }
-const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-test-annual-exams", server: { host: "127.0.0.1", port: 0 } })
+const server = await testServer()
 let browser
 try {
-  await server.listen()
   browser = await chromium.launch()
   for (const width of [1280, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 844 } })
@@ -51,7 +49,7 @@ try {
         } }))
       }
     }, annual)
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     await page.getByText("אין מבחנים להצגה", { exact: false }).waitFor()
     release()
     const examRows = page.locator("#content p").filter({ hasText: "בחינה סופית" })

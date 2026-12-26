@@ -1,10 +1,10 @@
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
-const server = await createServer({
+const server = await testServer({
   plugins: [{
     name: "freeze-react-snapshots",
     enforce: "pre",
@@ -28,8 +28,6 @@ const server = await createServer({
     },
   }],
   define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-interaction-test",
-  server: { host: "127.0.0.1", port: 0 },
 })
 const ids = ["11111111", "22222222"]
 const catalog = Object.fromEntries(ids.map((id, index) => [id, {
@@ -38,7 +36,6 @@ const catalog = Object.fromEntries(ids.map((id, index) => [id, {
 }]))
 let browser
 try {
-  await server.listen()
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   page.setDefaultTimeout(10000)
@@ -69,7 +66,7 @@ try {
     localStorage.setItem("Dib It", JSON.stringify({ semester: "2026a", tab: "practice", degreeStartYear: "2026", school: "Faculty", studyPlan: "Program", courses: { "2026a": ids.map(id => ({ id, groups: ["01"] })) } }))
   }, ids)
   await prepareAnnualFeed(page)
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+  await page.goto(server.url)
   await page.getByRole("button", { name: "פעולות", exact: true }).waitFor()
   assert.deepEqual(metadataRequests, [], "card metadata must wait for the selected catalog")
   assert.equal(await page.locator("#course-list > .card").count(), 0, "cards wait for the selected catalog")

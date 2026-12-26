@@ -1,7 +1,7 @@
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 
 // Issue #14: the export refused to run over values the dialog never asks the student for.
 // A catalog course number that the printed boxes cannot hold must degrade, not fail.
@@ -24,16 +24,15 @@ const initial = {
   ] } }],
 }
 
-const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '\"false\"' }, cacheDir: "node_modules/.vite-registration-form-test", server: { host: "127.0.0.1", port: 0 } })
+const server = await testServer()
 let browser
 try {
-  await server.listen()
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   page.setDefaultTimeout(10000)
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
-  await page.route("**/*", route => new URL(route.request().url()).origin === new URL(process.env.DIBIT_TEST_URL ?? `http://127.0.0.1:${server.httpServer.address().port}`).origin ? route.continue() : route.abort())
+  await page.route("**/*", route => new URL(route.request().url()).origin === new URL(process.env.DIBIT_TEST_URL ?? server.url).origin ? route.continue() : route.abort())
     await page.route("**/data/**", route => {
     const filename = new URL(route.request().url()).pathname.split("/").pop()
     return route.fulfill({ json: filename === "info.json"
@@ -45,7 +44,7 @@ try {
     localStorage.setItem("Dib It", JSON.stringify(state))
   }, initial)
   await prepareAnnualFeed(page)
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+  await page.goto(server.url)
 
   await page.getByRole("button", { name: "פעולות", exact: true }).click()
   await page.getByRole("menuitem", { name: "יצירת טופס רישום ב-Word", exact: true }).click()

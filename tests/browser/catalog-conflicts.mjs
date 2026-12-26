@@ -2,19 +2,16 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
 const history = JSON.parse(await readFile(new URL("../fixtures/catalog-history.json", import.meta.url)))
 const scenarios = Object.entries(history.audit).flatMap(([semester, data]) => data.conflicts.map(identity => ({ semester, identity })))
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
-const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: `node_modules/.vite-test-catalog-conflicts-${engine}`, server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 let browser
 try {
-  await server.listen()
-  const url = `http://127.0.0.1:${server.httpServer.address().port}`
+  const url = server.url
   browser = await ({ chromium, firefox, webkit })[engine].launch()
   for (const { semester, identity } of scenarios) {
     const [id, group] = identity.split("/")

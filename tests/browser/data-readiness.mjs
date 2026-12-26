@@ -1,19 +1,15 @@
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 
-const server = await createServer({ cacheDir: "node_modules/.vite-test-readiness",
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 const id = "12345678"
 const catalog = { [id]: { name: "קורס בדיקה", groups: [{ group: "01", lessons: [{ day: "א", time: "09:00-10:00", type: "שיעור" }] }], exams: [{ date: "01/02/2026", moed: "א" }] } }
 const plans = year => ({ "פקולטה": { "תוכנית": { [`קטגוריה ${year}`]: { courses: { [id]: { id, weight: "2" } }, count: 1 } } } })
 let browser
 try {
-  await server.listen()
-  const url = `http://127.0.0.1:${server.httpServer.address().port}`
+  const url = server.url
   browser = await chromium.launch()
   const page = await browser.newPage()
   page.setDefaultTimeout(10000)

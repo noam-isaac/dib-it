@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 
 const range = (startDate, endDate) => ({ startDate: `${startDate} 00:00:00`, endDate: `${endDate} 00:00:00` })
 // The feed's own value is a year behind, as it was in production.
@@ -12,11 +12,9 @@ const id = "12345678"
 // Dark pages show this category's text in white, light pages in black.
 const category = "שנה א' - סמסטר א' - קורסי חובה"
 const catalog = { [id]: { name: "קורס בדיקה", groups: [] } }
-const server = await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  cacheDir: "node_modules/.vite-test-current-semester", server: { host: "127.0.0.1", port: 0 } })
+const server = await testServer()
 let browser
 try {
-  await server.listen()
   browser = await chromium.launch()
   const open = async (now, workspace, colorScheme = "light") => {
     // A zone behind Jerusalem, so the browser's own calendar day can differ.
@@ -39,7 +37,7 @@ try {
       localStorage.setItem("Dib It Fork Intro Seen", "true")
       if (workspace) localStorage.setItem("Dib It", workspace)
     }, workspace && JSON.stringify(workspace))
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+    await page.goto(server.url)
     await page.locator("input[placeholder='חיפוש קורסים להוספה']:enabled").waitFor()
     await page.waitForLoadState("networkidle")
     return { page, errors, semester: await page.locator("#semester-selector").inputValue(),

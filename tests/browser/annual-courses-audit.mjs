@@ -2,16 +2,15 @@ import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
 const catalogs = JSON.parse(await readFile(new URL("../fixtures/annual-catalogs-2026.json", import.meta.url)))
 const course = { id: "10313103", groups: ["01"] }
-const server = process.env.DIBIT_TEST_URL ? undefined : await createServer({ define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '\"false\"' }, cacheDir: "node_modules/.vite-test-annual-courses-audit", server: { host: "127.0.0.1", port: 0 } })
+const server = process.env.DIBIT_TEST_URL ? undefined : await testServer()
 let browser
 let failures = 0
 try {
-  await server?.listen()
   browser = await chromium.launch()
   for (const scenario of ["delayed deselection", "delayed removal", "failed catalog", "plan switch", "saved schedule", "offline reload", "restore while pending", "switch while pending", "retry failed catalog"]) {
     const context = await browser.newContext()
@@ -24,7 +23,7 @@ try {
     let completed
     let recovered = false
     const loaded = new Promise(resolve => { completed = resolve })
-    await page.route("**/*", route => new URL(route.request().url()).origin === new URL(process.env.DIBIT_TEST_URL ?? `http://127.0.0.1:${server.httpServer.address().port}`).origin ? route.continue() : route.abort())
+    await page.route("**/*", route => new URL(route.request().url()).origin === new URL(process.env.DIBIT_TEST_URL ?? server.url).origin ? route.continue() : route.abort())
     await page.route("**/data/**", async route => {
       const filename = new URL(route.request().url()).pathname.split("/").pop()
       if (filename === "courses-2026b.json") {
@@ -49,7 +48,7 @@ try {
     }, initial)
     try {
       await prepareAnnualFeed(page)
-      await page.goto(process.env.DIBIT_TEST_URL ?? `http://127.0.0.1:${server.httpServer.address().port}`)
+      await page.goto(process.env.DIBIT_TEST_URL ?? server.url)
       await page.locator("#course-10313103").getByRole("checkbox").waitFor()
       if (scenario === "delayed deselection") {
         await page.locator("#course-10313103").getByRole("checkbox").uncheck()

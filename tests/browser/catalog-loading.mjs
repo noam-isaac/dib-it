@@ -1,7 +1,7 @@
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved } from "./saved-workspace.mjs"
 
 const engine = process.env.DIBIT_BROWSER ?? "chromium"
@@ -10,14 +10,10 @@ const id = "12345678"
 const catalog = semester => ({ [id]: { name: `קורס ${semester}`, groups: [
   { group: "01", lessons: [{ day: "א", time: "10:00-12:00", type: "שיעור" }] },
 ] } })
-const server = await createServer({ cacheDir: `node_modules/.vite-test-loading-${engine}`,
-  define: { "import.meta.env.VITE_ENABLE_GOOGLE_SYNC": '"false"' },
-  server: { host: "127.0.0.1", port: 0 },
-})
+const server = await testServer()
 let browser
 try {
-  await server.listen()
-  const url = `http://127.0.0.1:${server.httpServer.address().port}`
+  const url = server.url
   browser = await ({ chromium, firefox, webkit })[engine].launch()
   for (const width of [390, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } })

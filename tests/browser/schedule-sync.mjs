@@ -1,7 +1,7 @@
 import { prepareAnnualFeed } from "./annual-fixture.mjs"
 import assert from "node:assert/strict"
 import { chromium, firefox, webkit } from "playwright"
-import { createServer } from "vite"
+import { testServer } from "./test-server.mjs"
 import { evaluateSaved, savesFinished } from "./saved-workspace.mjs"
 
 // Browser wiring check with synthetic auth/cloud data only; never contacts Firebase.
@@ -83,8 +83,7 @@ window.syncTest = {
   offline: value => { offline = value; if (!value) window.dispatchEvent(new Event('online')); },
 };
 `
-const server = await createServer({
-  cacheDir: `node_modules/.vite-schedule-sync-${process.env.DIBIT_BROWSER ?? "chromium"}${withoutLocks ? "-no-locks" : ""}`,
+const server = await testServer({
   plugins: [
     {
       name: "synthetic-schedule-sync",
@@ -110,7 +109,6 @@ const server = await createServer({
       },
     },
   ],
-  server: { host: "127.0.0.1", port: 0 },
 })
 const initial = {
   semester: "2026a",
@@ -127,7 +125,6 @@ const initial = {
 let browser
 let page
 try {
-  await server.listen()
   browser = await { chromium, firefox, webkit }[
     process.env.DIBIT_BROWSER ?? "chromium"
   ].launch()
@@ -188,7 +185,7 @@ try {
     { state: initial, withoutLocks },
   )
   await prepareAnnualFeed(page)
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`)
+  await page.goto(server.url)
   await page.getByRole("button", { name: "למערכת השעות", exact: true }).click()
   const menu = async () => {
     await page.getByRole("button", { name: "פעולות", exact: true }).click()
