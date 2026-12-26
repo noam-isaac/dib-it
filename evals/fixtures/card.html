@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; font: 16px/1.45 Arial, sans-serif; color: #22252a; background: #f1f3f5 }
+  main { padding: 20px; max-width: 1180px; margin: auto }
+  h1 { margin: 0 0 12px; font-size: 18px }
+  article { display: flex; align-items: center; gap: 16px; padding: 18px; background: white;
+    border-radius: 10px; border-inline-start: 5px solid #087f8c }
+  header { flex: 1; min-width: 180px }
+  strong { display: block; margin-bottom: 4px }
+  small { display: inline-block; font-size: 14px; margin-inline-end: 12px }
+  .tag, [data-gap=badge] #gap { border-radius: 6px; padding: 4px 9px; font-size: 14px; font-weight: bold }
+  #status { color: white; background: #257d37 }
+  #availability { border: 1px solid #909296 }
+  [data-gap=badge] #gap { background: #ffd43b }
+  [data-gap=badge][data-ink=adaptive] #gap { color: #201600 }
+  [data-template=compact] article { border-color: #909296 }
+  [data-template=compact] small { display: none }
+  @media (prefers-color-scheme: dark) {
+    body { color: #f8f9fa; background: #161719 }
+    article { background: #25262b }
+  }
+  @media (max-width: 899px) {
+    main { padding: 12px }
+    article { flex-wrap: wrap; padding: 12px; gap: 8px }
+    header { flex-basis: 100% }
+    [data-lines=single] #gap { max-width: 106px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  }
+</style>
+<main>
+  <h1>תוכנית לימודים · סמסטר א׳</h1>
+  <article>
+    <header>
+      <strong id="title">יסודות תורת המספרים</strong>
+      <small id="code">03681234</small><small id="credits">4 שעות סמסטריאליות</small>
+    </header>
+    <span class="tag" id="status">אולי</span>
+    <span class="tag" id="availability">שנתי</span>
+    <span id="gap">2 ימים בין מועדי א׳</span>
+  </article>
+</main>
+</html>
