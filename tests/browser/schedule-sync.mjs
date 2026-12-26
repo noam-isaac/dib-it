@@ -129,6 +129,7 @@ try {
     process.env.DIBIT_BROWSER ?? "chromium"
   ].launch()
   page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await page.clock.install()
   page.setDefaultTimeout(30000)
   const errors = []
   page.on("pageerror", (error) => {
@@ -238,6 +239,12 @@ try {
       ).readLocalCopy
     })
   await loadHelpers()
+  // Let real storage operations finish on both sides of the one-second sync debounce.
+  const passDebounce = async () => {
+    await savesFinished(page)
+    await page.clock.runFor(1200)
+    await savesFinished(page)
+  }
   const waitForSynced = async () => {
     await savesFinished(page)
     await page.waitForFunction(() => {
@@ -413,7 +420,7 @@ try {
     await page.setViewportSize({ width: 390, height: 844 })
   }
 
-  await page.waitForTimeout(1200)
+  await passDebounce()
   assert.equal(
     await page.evaluate(() => window.syncTest.transactions),
     0,
@@ -479,19 +486,23 @@ try {
     "Continued on another device",
   )
   assert.equal(await dialog.count(), 0)
-  // Harmless navigation is not a sync change.
-  await page.waitForTimeout(1200)
-  const beforeNavigation = await page.evaluate(() => window.syncTest.writes)
-  await page.evaluate(async () => {
-    const { updateDibIt } = await import("/src/models.ts")
-    updateDibIt((current) => ({ ...current, tab: "practice" }))
-    updateDibIt((current) => ({ ...current, tab: "schedule" }))
-  })
-  await page.waitForTimeout(1200)
-  assert.equal(
-    await page.evaluate(() => window.syncTest.writes),
-    beforeNavigation,
-  )
+  // Stay on each tab past the debounce so switching back cannot hide an upload.
+  await passDebounce()
+  const syncActivity = () =>
+    page.evaluate(() => ({
+      transactions: window.syncTest.transactions,
+      writes: window.syncTest.writes,
+    }))
+  const beforeNavigation = await syncActivity()
+  for (const [name, tab] of [
+    ["תרגול מבחנים", "practice"],
+    ["מערכת", "schedule"],
+  ]) {
+    await page.getByRole("button", { name, exact: true }).click()
+    await passDebounce()
+    assert.equal((await readCopies()).local.tab, tab)
+    assert.deepEqual(await syncActivity(), beforeNavigation, "navigation stays local")
+  }
   console.log(
     "PASS: one setting, quiet ordinary saves, automatic device handoff, navigation without interruption",
   )
@@ -1024,8 +1035,13 @@ try {
   await dialog
     .getByRole("radio", { name: "במכשיר הזה: Local name", exact: true })
     .check()
+  const completed = await page.evaluate(() => window.syncTest.completedTransactions)
   await remoteEdit({ theme: "google" })
-  await page.waitForTimeout(1200)
+  await page.waitForFunction(
+    (before) => window.syncTest.completedTransactions > before,
+    completed,
+  )
+  await passDebounce()
   assert.equal(
     await localGroup().isChecked(),
     true,

@@ -132,16 +132,17 @@ const overlap = async steps => {
   }), { start, delay }))))
   await steps.reduce((previous, { page }) => previous.then(() => savesFinished(page)), Promise.resolve())
 }
+const queuedSaves = page => page.evaluate(async lock =>
+  (await navigator.locks.query()).pending.filter(item => item.name === lock).length, LOCK)
 /** Stop every save, queue the given steps in a known order, then let them run. */
 const inOrder = async (gate, steps) => {
   await gate.evaluate(lock => new Promise(held => {
     void navigator.locks.request(lock, () => new Promise(release => { window.__release = release; held() }))
   }), LOCK)
-  const waiting = () => gate.evaluate(async lock => (await navigator.locks.query()).pending.filter(item => item.name === lock).length, LOCK)
   await steps.reduce((previous, step, index) => previous.then(async () => {
     await step()
     const deadline = Date.now() + 5000
-    while (await waiting() < index + 1) assert.ok(Date.now() < deadline, `step ${index + 1} reached the queue`)
+    while (await queuedSaves(gate) < index + 1) assert.ok(Date.now() < deadline, `step ${index + 1} reached the queue`)
   }), Promise.resolve())
   return async () => { await gate.evaluate(() => window.__release()); await savesFinished(gate) }
 }
@@ -472,9 +473,19 @@ const scenarios = {
 
   "a tab that never finishes saving": async () => {
     const { context, tab } = await openContext()
+    await context.clock.install()
     const [page, gate] = [await tab(), await tab()]
+    // Freeze time before the click. The other tab holds a real Web Lock throughout.
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)))
     const run = await inOrder(gate, [() => checkbox(page, ids[0], "02").click()])
-    await notice(page, "לשונית אחרת של Dib It מעכבת את השמירה").waitFor({ timeout: 15000 })
+    const blocked = notice(page, "לשונית אחרת של Dib It מעכבת את השמירה")
+    await page.clock.fastForward(9999)
+    assert.equal(await queuedSaves(gate), 1, "the save is still queued just before ten seconds")
+    assert.equal(await checkbox(page, ids[0], "02").isChecked(), true, "the pending edit is still shown")
+    assert.equal(await blocked.count(), 0)
+    await page.clock.fastForward(1)
+    await blocked.waitFor({ timeout: 3000 })
+    await page.clock.resume()
     assert.equal(await checkbox(page, ids[0], "02").isChecked(), false, "an edit that was not saved is not left on screen")
     await run()
     assert.deepEqual(groups(await read(page)), untouched, "a refused edit is not saved later")
@@ -485,11 +496,17 @@ const scenarios = {
 
   "opening a page while another tab never finishes saving": async () => {
     const { context, errors, tab } = await openContext()
+    await context.clock.install()
     const gate = await tab()
     await gate.evaluate(lock => new Promise(held => { void navigator.locks.request(lock, () => new Promise(() => held())) }), LOCK)
     const page = await tab({ idle: false })
+    // The other semester and the annual feed can finish loading after the schedule appears.
+    const catalogs = await page.evaluateHandle(() => import("/src/catalogData.ts"))
+    await page.waitForFunction(data => data.getSemesterCatalogs()["2026b"] && !data.isAnnualFeedLoading(),
+      catalogs, { timeout: 5000 })
+    assert.equal(await queuedSaves(gate), 0, "opening the schedule did not queue a save")
     // Longer than the time after which a waiting save gives up.
-    await page.waitForTimeout(12000)
+    await page.clock.fastForward(12000)
     assert.equal(await page.locator("#schedule-container").count(), 1, "the loaded schedule stays on screen")
     assert.equal(await page.locator(".mantine-Notification-root").count(), 0, "nothing was edited, so no failed save is reported")
     assert.deepEqual(errors, [])
