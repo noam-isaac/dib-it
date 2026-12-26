@@ -18,6 +18,11 @@ const catalog = importSemesterCourses("2027a", {
   needsChange: { name: "דורש החלפה", exams: exams("14/02/2027", "14/03/2027"), groups: [group("01", "שיעור", "ב", "10:00-12:00")] },
   sunday: { name: "יום ראשון", groups: [group("01", "שיעור", "א", "16:00-18:00")] },
   twoDays: { name: "יומיים", groups: [group("01", "שיעור", "א", "17:00-19:00"), group("02", "תרגיל", "ב", "10:00-11:00")] },
+  tuesday: { name: "יום שלישי", groups: [group("01", "שיעור", "ג", "10:00-11:00"), group("02", "שיעור", "ד", "18:00-19:00")] },
+  onlyTuesday: { name: "רק יום שלישי", groups: [group("01", "שיעור", "ג", "10:00-11:00")] },
+  tutorials: { name: "שני תרגילים", groups: [group("02", "תרגיל", "ב", "09:00-11:00"), group("03", "תרגיל", "ג", "10:00-11:00")] },
+  keepsClash: { name: "חופף תמיד", groups: [{ group: "01", lecturer: "", lessons: [
+    { day: "ב", time: "09:00-10:00", type: "שיעור", building: "", room: "" }, { day: "ג", time: "09:00-10:30", type: "שיעור", building: "", room: "" }] }] },
   between1: { name: "צד א", groups: [group("01", "שיעור", "ו", "08:00-10:00")] },
   between2: { name: "צד ב", groups: [group("01", "שיעור", "ו", "10:00-12:00")] },
   between: { name: "באמצע", groups: [group("01", "שיעור", "ו", "09:00-10:00"), group("02", "שיעור", "ו", "10:00-11:00")] },
@@ -53,6 +58,32 @@ describe("schedule clashes", () => {
   test("a course that fits only after a sure course changes its group names that course", () => {
     expect(hours(clashes(core, { id: "needsChange", considering: true }).needsChange)).toEqual([["change", "core"]])
     expect(clashes({ ...core, groups: ["01", "03"] }, { id: "needsChange", considering: true }).needsChange).toEqual(quiet)
+  })
+  test("a group change that pushes the sure course onto another one is not offered as the whole solution", () => {
+    const considered = { id: "needsChange", considering: true }
+    // Group 03 of core meets with the chosen group of the other course, which can move as well.
+    const movable = clashes(core, { id: "tuesday", groups: ["01"] }, considered).needsChange
+    expect(movable!.hours.map(({ kind, blockers, more }) => [kind, blockers.map(({ courseId }) => courseId), !!more])).toEqual([["change", ["core"], true]])
+    // Here the other course has nowhere to go.
+    expect(hours(clashes(core, { id: "onlyTuesday", groups: ["01"] }, considered).needsChange)).toEqual([["always"]])
+  })
+  test("sure courses that already clash do not hide what the others rule out", () => {
+    const accepted = [{ id: "blocked", groups: ["01"] }, { id: "alsoBlocked", groups: ["01"] }]
+    const considered = { id: "needsChange", considering: true }
+    const stuck = clashes({ id: "tutorials", groups: ["02"] }, { id: "onlyTuesday", groups: ["01"] }, ...accepted, considered)
+    expect(hours(stuck.needsChange)).toEqual([["always"]])
+    const free = clashes({ id: "tutorials", groups: ["02"] }, ...accepted, considered)
+    expect(hours(free.needsChange)).toEqual([["change", "tutorials"]])
+    expect(hours(clashes({ id: "between1" }, { id: "between2" }, ...accepted, { id: "between", considering: true }).between)).toEqual([["always"]])
+  })
+  test("a group change is not offered when only a course that never fits leaves it possible", () => {
+    const result = clashes({ id: "sunday" }, core, { id: "onlyTuesday", groups: ["01"] }, { id: "twoDays", considering: true }).twoDays
+    expect(hours(result)).toEqual([["always", "sunday"], ["always"]])
+  })
+  test("a sure course may keep a clash it already had when it changes its group", () => {
+    // tutorials meets keepsClash in both of its groups, so moving it for needsChange adds nothing new.
+    const result = clashes({ id: "tutorials", groups: ["02"] }, { id: "keepsClash", groups: ["01"] }, { id: "needsChange", considering: true })
+    expect(hours(result.needsChange)).toEqual([["change", "tutorials"]])
   })
   test("one day with a first sitting is an exam clash, whichever course it belongs to", () => {
     const pairs = (result: ReturnType<typeof clashes>, id: string) => result[id]!.examPairs.map(({ own, exam }) => [own.moed, exam.moed, exam.course.id])

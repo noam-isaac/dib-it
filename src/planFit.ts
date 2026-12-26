@@ -94,8 +94,12 @@ const groupSlots = (courseId: string, semester: string, group?: CatalogGroup) =>
 const overlap = (a: LessonSlot, b: LessonSlot) =>
   a.semester === b.semester && a.day === b.day && a.start < b.end && b.start < a.end
 
-const anyOverlap = (a: readonly LessonSlot[], b: readonly LessonSlot[]) =>
-  a.some(slot => b.some(other => overlap(slot, other)))
+/** Whether two courses may meet at the same hours, because the student already accepted that they do. */
+export type AcceptedClash = (a: string, b: string) => boolean
+const acceptNone: AcceptedClash = () => false
+
+const anyOverlap = (a: readonly LessonSlot[], b: readonly LessonSlot[], accepted = acceptNone) =>
+  a.some(slot => b.some(other => overlap(slot, other) && !accepted(slot.courseId, other.courseId)))
 
 /** One choice for every lesson type (lecture, tutorial, ...), without groups that meet at the same hours. */
 const groupChoices = (groups: { type: string; option: GroupOption }[]): GroupChoice[] =>
@@ -128,15 +132,23 @@ export const weeklyHours = (semester: string, catalog: CatalogCourses, courses: 
 })
 
 /** Whether one group can be picked from every choice without any overlap. The tightest choice goes first. */
-const canCombine = (choices: GroupChoice[]): boolean => {
+const canCombine = (choices: GroupChoice[], accepted = acceptNone): boolean => {
   if (!choices.length) return true
   const tightest = choices.reduce((best, choice) => choice.options.length < best.options.length ? choice : best)
   const rest = choices.filter(choice => choice !== tightest)
   // An option that rules out nothing dominates every alternative. Don't backtrack over unrelated classes.
   if (tightest.options.some(option => rest.every(choice =>
-    choice.options.every(other => !anyOverlap(option.slots, other.slots))))) return canCombine(rest)
+    choice.options.every(other => !anyOverlap(option.slots, other.slots, accepted))))) return canCombine(rest, accepted)
   return tightest.options.some(option => canCombine(rest
-    .map(choice => ({ ...choice, options: choice.options.filter(other => !anyOverlap(option.slots, other.slots)) }))))
+    .map(choice => ({ ...choice, options: choice.options.filter(other => !anyOverlap(option.slots, other.slots, accepted)) })), accepted))
+}
+
+/** The scheduled courses that no choice of groups separates. */
+export const acceptedClashes = (scheduled: readonly ScheduledCourse[]): AcceptedClash => {
+  const pairs = new Set(scheduled.flatMap((a, index) => scheduled.slice(index + 1)
+    .filter(b => !canCombine([...a.choices, ...b.choices]))
+    .flatMap(b => [`${a.id}|${b.id}`, `${b.id}|${a.id}`])))
+  return pairs.size ? (a, b) => pairs.has(`${a}|${b}`) : acceptNone
 }
 
 /**
@@ -201,10 +213,11 @@ export const jointSchedule = (current: PlanSemester, other: PlanSemester) => {
 /**
  * A course fits when some choice of groups, of this course and of everything in the schedule, has no overlap.
  * The groups already chosen do not count, since they can be changed. Annual groups must fit in both
- * semesters, because their meeting times may differ between them.
+ * semesters, because their meeting times may differ between them. Clashes that the schedule already
+ * has are accepted, so they do not hide what the other courses rule out.
  */
 export const lessonFit = ({ id, annual }: PlanCandidate, current: PlanSemester, other?: PlanSemester,
-  joint = other && jointSchedule(current, other)): LessonFit => {
+  joint = other && jointSchedule(current, other), clashes?: AcceptedClash): LessonFit => {
   const choices = groupChoices([...current.catalog[id]?.groups.values() ?? []].map(group => {
     const here = groupSlots(id, current.semester, group)
     const there = annual.includes(group.group)
@@ -216,22 +229,24 @@ export const lessonFit = ({ id, annual }: PlanCandidate, current: PlanSemester, 
 
   // A scheduled course that cannot be attended even alone says nothing about this one.
   const usable = (courses: ScheduledCourse[]) => courses.filter(course => course.id !== id && canCombine(course.choices))
-  const combinable = (courses: ScheduledCourse[]) => canCombine(courses.flatMap(course => course.choices))
   const scheduled = usable(joint && (annual.length || joint.linked) ? joint.scheduled : current.scheduled)
-  // Courses that already clash with one another are each compared alone. A clash in one semester
+  const all = scheduled.flatMap(course => course.choices)
+  const accepted = clashes ?? (canCombine(all) ? acceptNone : acceptedClashes(scheduled))
+  const combinable = (courses: ScheduledCourse[]) => canCombine(courses.flatMap(course => course.choices), accepted)
+  // Courses that only clash as a whole, not in pairs, are each compared alone. A clash in one semester
   // must not hide what the other semester's schedule rules out as a whole.
   const compared = combinable(scheduled) ? [scheduled] : [
     ...[current, ...annual.length && other ? [other] : []].map(plan => usable(plan.scheduled)).filter(combinable),
     ...scheduled.map(course => [course]),
   ]
-  const blocking = (own: GroupChoice[]) => scheduled.filter(course => !canCombine([...own, ...course.choices]))
+  const blocking = (own: GroupChoice[]) => scheduled.filter(course => !canCombine([...own, ...course.choices], accepted))
   // Courses with no published alternative already have a notice above the plan. When a known
   // alternative exists, a fit that depends on choosing an untimed group still needs a row warning.
   const verified = (choice: GroupChoice) => ({ ...choice, options: choice.options.filter(option => option.complete) })
   const known = (choice: GroupChoice) => choice.options.some(option => option.complete) ? verified(choice) : choice
   const fits = (own: GroupChoice[], checkHours = false) => {
     const options = (list: GroupChoice[]) => checkHours ? list.map(known) : list
-    return compared.every(courses => canCombine([...own, ...options(courses.flatMap(course => course.choices))]))
+    return compared.every(courses => canCombine([...own, ...options(courses.flatMap(course => course.choices))], accepted))
   }
 
   if (fits(choices.map(verified), true)) return { status: "fits" }

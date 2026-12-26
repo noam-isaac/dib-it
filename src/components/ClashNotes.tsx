@@ -22,10 +22,10 @@ const ClashNotes = ({ clashes: { hours, examPairs }, semester, courseName, calm 
     return courseName(courseId) + (semesters.includes(semester) ? "" : ` (${semesterName(semesters[0]!)})`)
   }
   return <>
-    {hours.map(({ kind, blockers }) => {
+    {hours.map(({ kind, blockers, more }, index) => {
       const names = blockers.map(blockerName).join(", ")
-      return <Note key={kind} tone={calm ? "calm" : kind === "always" ? "red" : "yellow"}>
-        {kind === "change" ? names ? `משתלב רק אחרי החלפת קבוצה ב${names}` : "משתלב רק אחרי החלפת קבוצות בקורסים אחרים"
+      return <Note key={index} tone={calm ? "calm" : kind === "always" ? "red" : "yellow"}>
+        {kind === "change" ? names ? `משתלב רק אחרי החלפת קבוצה ב${names}${more ? " ובעוד קורס אחד לפחות" : ""}` : "משתלב רק אחרי החלפת קבוצות בקורסים אחרים"
           : names ? `חופף ל${names} בכל בחירת קבוצות` : "אין בחירת קבוצות שמשלבת את הקורס עם כל השאר"}
       </Note>
     })}
