@@ -10,7 +10,7 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "deploy": "bun run check && bunx vercel deploy --prod",
-    "check": "bun test && bun run lint && bun run build && bun run test:browser && bun run test:deployments",
+    "check": "bun test && bun run build && bun run test:browser && bun run test:deployments",
     "test": "bun test",
     "test:browser": "node tests/browser/run.mjs regressions annual-courses catalog-history catalog-loading data-readiness catalog-validation catalog-conflicts annual-courses-audit schedule-sync schedule-sync-no-locks dx-regressions workspace-migration print export-context registration-form interaction-audit atomic-updates atomic-stress concurrent-tabs course-focus annual-feed annual-exams plan-insights current-semester considered-courses",
     "test:deployments": "node tests/browser/deployment-exports.mjs",

@@ -26,9 +26,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install with the frozen Bun lockfile
         run: bun install --frozen-lockfile
-      - name: Lint
-        run: bun run lint
-      - name: Type-check and build
+      - name: Type-check, lint and build
         run: bun run build
       - name: Unit tests
         run: bun test
